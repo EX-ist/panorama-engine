@@ -19,9 +19,12 @@ public final class PanoramaPresets {
 	/** Id written by older versions of this mod; treated as the current release. */
 	private static final String LEGACY_ID = "vanilla";
 
-	/** Newest first. The current release is the default selection. */
+	/** Current release first, then panoramas from later releases, then older releases. */
 	public static final List<PanoramaPreset> ALL = List.of(
 			CURRENT,
+			create("v26_3"),
+			create("v26_2"),
+			create("v26_1"),
 			create("v1_21_9"),
 			create("v1_21_6"),
 			create("v1_21_5"),
