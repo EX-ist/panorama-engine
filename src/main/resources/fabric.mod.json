@@ -7,7 +7,9 @@
 	"authors": [
 		"EX_es"
 	],
-	"contact": {},
+	"contact": {
+		"sources": "https://github.com/EX-ist/panorama-switcher"
+	},
 	"license": "MIT",
 	"icon": "assets/panorama-switcher/icon.png",
 	"environment": "*",
