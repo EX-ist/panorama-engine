@@ -15,13 +15,23 @@ repositories {
 		name = "TerraformersMC"
 		url = "https://maven.terraformersmc.com/releases"
 	}
+	// Unmodified official WATERMeDIA 3.0.4 jars are kept for compileOnly references only.
+	flatDir {
+		name = "watermedia-local"
+		dirs "${projectDir}/libs/watermedia"
+	}
+}
+
+configurations {
+	// jcodec is shaded into the mod jar, because players do not have it on their classpath.
+	jcodec
 }
 
 loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"panorama-switcher" {
+		"panorama-engine" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
@@ -40,6 +50,15 @@ dependencies {
 	// provides the mod-list config button, so it is compile-only.
 	implementation "dev.isxander:yet-another-config-lib:3.9.7+26.3-fabric"
 	compileOnly "com.terraformersmc:modmenu:21.0.2"
+
+	// Optional WATERMeDIA video playback. Both jars stay external: players install
+	// WATERMeDIA and WATERMeDIA: Binaries themselves (no watermedia classes in our jar).
+	compileOnly "watermedia:watermedia:3.0.4"
+	compileOnly "watermedia:watermedia_binaries:3.0.4"
+
+	// Lightweight fallback thumbnail probing and preview decoding only (jcodec is bundled).
+	implementation "org.jcodec:jcodec:0.2.5"
+	jcodec "org.jcodec:jcodec:0.2.5"
 }
 
 processResources {
@@ -71,6 +90,15 @@ jar {
 
 	from("LICENSE") {
 		rename { "${it}_$projectName"}
+	}
+
+	// Bundle jcodec classes so video panoramas work without an extra download.
+	from(configurations.jcodec.collect { it.isDirectory() ? it : zipTree(it) }) {
+		exclude "META-INF/MANIFEST.MF"
+		exclude "META-INF/*.SF"
+		exclude "META-INF/*.DSA"
+		exclude "META-INF/*.RSA"
+		exclude "module-info.class"
 	}
 }
 

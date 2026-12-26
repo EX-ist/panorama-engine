@@ -1,0 +1,17 @@
+{
+	"required": true,
+	"package": "panorama.engine.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CubeMapTextureMixin",
+		"ScreenAccess",
+		"ScreenPanoramaMixin",
+		"TitleScreenMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

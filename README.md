@@ -1,122 +1,287 @@
-# Panorama Switcher
+# Panorama Engine
 
-在标题界面「选项」按钮左侧加一个小按钮，点开后用 [YetAnotherConfigLib (YACL)](https://modrinth.com/mod/yacl) 界面从历代 Minecraft 版本的全景图中选择标题界面背景，也可以使用自己打包的 .zip 全景图。鼠标悬停在某个选项上会显示该全景图第 2 面（`_1` 文件）的缩略图。选择会立即生效并保存，默认使用当前版本（26.3）的全景图。
+[简体中文](#简体中文) · [English](#english)
 
-> 本版本只完成构建验证；按项目约定，运行时测试由用户自行进行。
+Panorama Engine 是一个面向 Minecraft: Java Edition 的 Fabric 客户端模组，可在标题界面挑选、预览并切换 3D 全景图。内置历代版本与特殊预设，也支持自定义六面全景、静态图片和视频背景。
 
-## 功能
+当前版本：**1.1.6+26.3**。界面语言：简体中文、English。
 
-- 标题界面「选项」按钮左侧的 20×20 小按钮，按钮文字为「⇆」，带 Tooltip。
-- 用 YACL 重写的选择界面：三个分类页签（原版 / 特殊 / 自定义），每个预设是一行带按钮的选项；当前项禁用并显示「已选」，点击其他项立即切换。
-- 悬停任一预设行时，YACL 的描述面板会显示缩略图：内置预设从对应全景图的 `<id>_1.png` 在运行时生成 256×256 缓存，当前版本读取原版 `panorama_1.png`，自定义 zip 从压缩包中提取排序后的第 2 张图并缓存。
-- 原版分类 18 个预设：26.3、26.2、26.1、1.21.11、1.21.9、1.21.6、1.21.5、1.21.4、1.21、1.20、1.19、1.18、1.17、1.16、1.15、1.14、1.13、1.8，默认选 26.3。
-- 特殊分类 10 个预设：24w14potato、25w14craftmine、26w14a、Minecraft Dungeons II、BE 万圣节 2022、BE Preview、BE 万圣节 2021、BE 1.8.0、BE 圣诞节 2017、BE 1.2.0。
-- 自定义分类读取游戏目录（版本文件夹，与 `mods`、`config` 同级）下的 `panorama` 文件夹；每个 `.zip` 是一个自定义全景图，显示名为压缩包名去掉 `.zip`。
-- 自定义分类顶部有「上传压缩包」按钮，可通过系统文件选择器导入 zip；导入成功后自动选中并回到自定义页签。
-- 选择保存在 `config/panorama-switcher.json`，重启和资源重载后依然生效。
-- 完整本地化：英文（en_us）与简体中文（zh_cn）；YACL 自身的按钮和提示由 YACL 自带的语言文件本地化。
+## 简体中文
 
-## 依赖
+### 环境与安装
 
-| 模组 | 是否必需 | 版本 |
+| 项目 | 要求 |
+| --- | --- |
+| Minecraft: Java Edition | **26.3** |
+| Java | **25** |
+| Fabric Loader | **0.20.1 或更新版本** |
+| Fabric API | 与 26.3 兼容的版本（开发时使用 `0.167.0+26.3`） |
+| Yet Another Config Lib (YACL) | **3.9.7 或更新版本**，用于渲染设置界面 |
+| Mod Menu（可选） | **21.0.2 或更新版本**，用于从模组列表打开选择界面 |
+| WATERMeDIA 与 WATERMeDIA: Binaries（可选） | 两者均需安装，**3.0.4 至 3.1 之前**，用于视频播放 |
+
+把 `panorama-engine-1.1.6+26.3.jar` 和必需的 Fabric API、YACL 放进游戏实例的 `mods` 文件夹，启动游戏即可。设置保存于客户端，普通服务端无需做任何配置。视频前置不是启动游戏的必需品：未安装时仅视频不能播放，其他全景图和游戏本体不受影响。
+
+### 打开全景图界面
+
+标题界面的「选项」按钮左侧有一个 **16×16 的原版 painting 物品图标**小按钮（按钮底色仍为原版按钮样式），悬停会显示「切换标题界面的全景图」；点击进入「选择全景图」。安装 Mod Menu 后，也可以从模组列表里的配置按钮进入。
+
+界面顶部有四个标签页：
+
+- **原版**：内置的 Java 版标题界面全景图，包括历史版本和当前版本。
+- **特殊**：愚人节快照、基岩版和其他特殊的 Minecraft 标题界面全景图。
+- **自定义**：`panorama` 文件夹中的本地文件，以及已安装资源包中的标题全景图。
+- **选项**：模组设置，分为「全景图行为」「全景图效果」「视频与显示」三组。
+
+在内置预设上悬停会显示预览（首次使用时生成 256×256 缩略图并缓存）。点击一项立即切换并保存；选中的行会显示「（已选）」。
+
+### 选项
+
+#### 全景图行为
+
+| 设置 | 说明 |
+| --- | --- |
+| 启用全景图引擎 | 默认开启。关闭后，标题界面重新使用游戏和你启用的资源包提供的全景图，原选择会保留，重新启用时恢复。 |
+| 进入游戏时的全景图 | **默认**：沿用上次选择；**随机**：每次启动时从内置预设中另选一项。 |
+| 自动切换全景图 | 默认关闭。参见下方的自动切换说明。 |
+| 自动切换频率 | 滑块，**1–60 分钟**，默认 5 分钟。 |
+| 静态图/视频背景 | 默认开启。静态图片或视频在显示全景图的界面铺满（按比例裁剪填满，不拉伸）；关闭后这些界面回到六面全景。不可见的界面会暂停视频。 |
+| 鼠标控制全景图 | 默认开启。参见下方的鼠标控制说明。 |
+
+**自动切换的计时规则**：只有模组启用、开关开启且当前显示标题界面时才会计时。到点后切换到另一个内置预设（原版、特殊或当前版本），不会切到自定义文件。进入世界、打开设置或其他界面时暂停并保留剩余时间；回到标题后继续。手动选图、改变间隔或重新启用开关会重启倒计时。若没有其他内置预设可选，会等待下一个间隔再试。
+
+**鼠标控制**：在显示六面全景图的界面空白处，按住鼠标左键水平拖动即可控制旋转；拖动影响旋转速度，松手后保留惯性并逐渐减速。原版的自动旋转始终叠加，鼠标只提供额外拖动和惯性。按钮、滑条和列表上的操作优先于拖动，不会被当成背景拖动。关闭该选项后恢复普通的自动旋转。该控制不作用于静态图片或视频背景。
+
+#### 全景图效果
+
+| 设置 | 说明 |
+| --- | --- |
+| 模糊程度 | 滑块，**0–100**，默认 0（不处理）。 |
+| 模糊类型 | **高斯模糊**（默认）或**像素化**。 |
+
+效果作用于六面全景图和静态图片背景，在载入/应用背景贴图时处理；强度为 0 时保持原图。视频由 WATERMeDIA 实时输出，不参与模糊或像素化；预览缩略图同样保持清晰。
+
+#### 视频与显示
+
+「WATERMeDIA 视频播放前置（可选）」一行显示视频后端状态：未安装、正在加载或初始化、已就绪。点击可重新检测。未安装或未就绪时只是视频无法播放；已保存的视频选择会保留。安装 WATERMeDIA 和 WATERMeDIA: Binaries 3.0.4–3.0.x 后重启游戏，再回来确认状态。
+
+### 自定义全景图
+
+把文件放进游戏目录（与 `mods`、`config` 同级）的 `panorama` 文件夹，或点击「自定义」页的「上传文件」选择。上传会把文件复制到 `panorama`，不移动或修改原文件；重名时在文件名后加 ` (2)`、` (3)` 等序号，不覆盖已有文件。导入是异步的，期间会显示「正在导入文件…」；失败时会提示无法导入并保留之前的选择。
+
+支持三种形式，文件名（不含扩展名）作为列表中的显示名称：
+
+**六面全景压缩包（`.zip`）**
+
+- 压缩包内必须**正好有 6 张** PNG、JPG 或 JPEG 图片；非图片文件忽略。六张必须是**同边长的正方形**。
+- 按完整路径忽略大小写排序后，依次对应 `panorama_0` 到 `panorama_5` 六个面。建议直接放在压缩包根目录，以 `0.png` 到 `5.png` 命名；`__MACOSX/` 下的元数据会被忽略。面的顺序决定接缝和方向，模组不会验证方向是否美术上正确。
+- 缺面、多余图片、非图片或尺寸不符会导致该压缩包无法作为全景加载，并保留之前的选择。
+
+**单张静态图片（`.png`、`.jpg`、`.jpeg`）**
+
+开启「静态图/视频背景」时作为全屏背景，按窗口比例以 cover 方式铺满（多余部分裁掉）。关闭该选项后，选中的静态图片不会作为六面全景使用，界面保留原版流程。
+
+**视频（`.mp4`、`.m4v`、`.mov`、`.mkv`、`.webm`、`.avi`）**
+
+由外部的 WATERMeDIA 播放，不修改原文件。未安装兼容视频前置时仍会列出但不能播放。列出扩展名不代表所有编码都受支持，解码依赖已安装的 WATERMeDIA 和系统环境。需要 **WATERMeDIA** 与 **WATERMeDIA: Binaries** 两个独立模组（3.0.4 或更新，低于 3.1）；它们不内置在本模组里，也不需要单独的 FFmpeg 路径配置。旧配置里的 `ffmpegPath` 会被忽略。
+
+### 资源包提供的全景图
+
+模组会扫描已安装资源包中的标题界面全景图，包括在「资源包」界面未启用的资源包；条目显示在「自定义」页，名称后带「（资源包）」或「（资源包，静态）」。可以像本地全景一样悬停预览和点击选择。
+
+关闭「启用全景图引擎」后，标题界面回到原版流程，由已启用的资源包决定背景。资源包全景的正常显示取决于资源包文件完整性、face 朝向和格式。
+
+### 配置与缓存
+
+界面里修改会自动保存到 `config/panorama-engine.json`。可手动编辑（建议先关闭游戏）；缺失或无效的字段回退到默认值，超范围数值会被限制到允许范围。
+
+| 键 | 类型与默认值 | 作用 |
 | --- | --- | --- |
-| Fabric API | 必需 | 0.167.0+26.3 或更高 |
-| YetAnotherConfigLib (YACL) | **必需** | 3.9.7+26.3-fabric 或更高 |
-| Mod Menu | 可选 | 21.0.2 或更高 |
+| `panorama` | 字符串，默认 `current` | 上次选中的预设或自定义标识。 |
+| `enabled` | 布尔，默认 `true` | 是否启用模组。 |
+| `launch` | `default` 或 `random`，默认 `default` | 启动时沿用上次选择，或随机换一个内置预设。 |
+| `autoSwitch` | 布尔，默认 `false` | 在标题界面停留时是否定时自动切换。 |
+| `staticBackground` | 布尔，默认 `true` | 静态图片或视频是否铺满显示全景的界面。 |
+| `mousePanorama` | 布尔，默认 `true` | 是否允许鼠标拖动与惯性。 |
+| `intervalMinutes` | 整数，默认 `5` | 自动切换间隔，1–60 分钟。 |
+| `blurStrength` | 整数，默认 `0` | 背景处理强度，0–100。 |
+| `blurType` | `gaussian` 或 `pixelate`，默认 `gaussian` | 高斯模糊或像素化。 |
 
-不装 YACL 时游戏会在加载阶段提示缺少依赖；不装 Mod Menu 时，标题界面的「⇆」按钮仍可正常打开选择界面，只是模组列表里没有配置按钮。
+没有新配置但存在旧版 `config/panorama-switcher.json` 时，会读取旧选择并迁移到新配置；旧的无用字段忽略。
 
-## 环境
+- `config/panorama-engine/thumbnails/`：悬停预览缩略图缓存，可安全删除，需要时重新生成。
+- `panorama/`：你的自定义文件目录，首次使用时自动创建。**不是缓存**，不要连带里面的图片、压缩包和视频一起删除。
 
-- Minecraft 26.3
-- Fabric Loader 0.20.1+
-- Java 25
+### 从源码构建
 
-## 构建
+需要 JDK 25。在仓库根目录运行：
 
 ```powershell
-.\gradlew.bat build
+& '.\gradlew.bat' build --console=plain
 ```
 
-产物位于 `build/libs/panorama-switcher-1.1.5.jar`。版本号固定为 1.1.5。
+产物为 `build/libs/panorama-engine-<版本>+26.3.jar`；当前 `gradle.properties` 的版本是 `1.1.6+26.3`，所以文件名是 `panorama-engine-1.1.6+26.3.jar`。模组打包了大量 512×512 全景贴图，jar 约 100 MB。
 
-## 打开方式
+项目使用 Fabric Loom 的 split sources：主要客户端代码位于 `src/client/java/panorama/engine/client/`，语言文件位于 `src/main/resources/assets/panorama-engine/lang/`。内置预设从 `src/main/resources/assets/panorama-engine/textures/panorama/` 的 `Vanilla/` 与 `Special/` 子文件夹自动扫描：版本文件夹名即显示名，每文件夹需正好六张按文件名排序的面图。要增加版本，放入同格式的六个面并重新构建即可；具体命名无需改 Java。
 
-1. 标题界面「选项」左侧的「⇆」按钮。
-2. 安装 Mod Menu 后，在模组列表中找到 Panorama switcher，点击配置按钮。
-3. 选择界面默认停留在当前选中预设所在的分类。
+编译时引用 WATERMeDIA 静态 API，因此需要把官方**未修改**的 `watermedia-3.0.4.jar` 与 `watermedia_binaries-3.0.4.jar` 放到 `libs/watermedia/`（由 `build.gradle` 的本地仓库读取）。这些二进制**不会提交到仓库**，也不会被本模组打包；发布或他人克隆后自行构建前需准备这两个文件。视频播放还需要用户自行安装对应运行前置。
 
-## 玩家自定义全景图（.zip）
+附带一个不依赖 Minecraft 的自动切换状态机验证程序：
 
-把 `.zip` 放进 `panorama` 文件夹，重新打开选择界面的「自定义」页签即可看到；也可以点「上传压缩包」，模组会把它复制进 `panorama` 并立即尝试切换。
-
-压缩包要求：
-
-- 正好 **6 张**图片，支持 `.png`、`.jpg`、`.jpeg`；子目录里的图片也可以。
-- 六张按完整路径排序后，按原版 `CubeMapTexture` 的面顺序（`_1`、`_3`、`_5`、`_4`、`_0`、`_2`）放进立方体六行，与游戏自带全景图编号一致。
-- 六张必须是同尺寸的正方形（例如都是 1024×1024），且每张都能正常解码。
-- 压缩包名称就是界面显示名（去掉 `.zip`）；重复上传同名文件会自动加 ` (2)` 后缀。
-- 只扫描 `panorama` 第一层，不递归；`__MACOSX` 目录会被忽略。
-
-选中后配置记录 `zip:<压缩包文件名>`。上传的 zip 如果校验失败会被删除，并写入游戏日志；界面不会切换。删除或改名 zip 后，对应项会从列表中消失。
-
-## 悬停缩略图
-
-- 内置预设：从 `textures/panorama/<id>_1.png`（即该全景图第 2 面）在运行时生成 256×256 缩略图，缓存到 `config/panorama-switcher/thumbnails/builtin_<id>_1.png`。不再单独打包 `textures/thumbnails`。
-- 当前版本 26.3：读取原版 `minecraft:textures/gui/title/background/panorama_1.png`，不复制 Mojang 资产。
-- 自定义 zip：`PanoramaThumbnails.customPath` 从 zip 中按排序取第 2 张图，缓存到 `config/panorama-switcher/thumbnails/<压缩包名>_<hash>.png`；zip 更新（修改时间变新）后重新提取。
-- 缩略图只在 YACL 描述面板中按需加载；内置图首次悬停时解码并缓存，之后直接复用。替换 `textures/panorama/*_1.png` 后，删除 `config/panorama-switcher/thumbnails` 再进游戏即可刷新。
-
-## 内置全景图的素材
-
-每个内置预设对应 6 张立方体贴图，文件位于：
-
-```
-src/main/resources/assets/panorama-switcher/textures/panorama/<预设 id>_0.png ... <预设 id>_5.png
+```powershell
+javac -encoding UTF-8 -d build/timer-harness src/client/java/panorama/engine/client/AutoSwitchTimer.java tools/AutoSwitchTimerHarness.java
+java -Dfile.encoding=UTF-8 -cp build/timer-harness panorama.engine.client.AutoSwitchTimerHarness
 ```
 
-文件编号与游戏自带 `panorama_0.png` … `panorama_5.png` 一一对应，模组内部按原版 `CubeMapTexture` 的面顺序堆叠。多数为 1024×1024，1.8 为 256×256，BE 1.2.0 与 BE Christmas 2017 为 1080×1080。
+它用手动时钟只验证计时、暂停、重置与手动/自动切换的语义，不替代游戏内对渲染、鼠标手感、视频和资源包的测试。
 
-一套六张必须是同尺寸正方形，否则原版 `CubeMapTexture` 会拒绝加载；模组在切换前会读取 PNG 头校验，校验不通过时不会切换、不会写配置。
+### 说明、限制与许可
 
-`v26_3`（当前版本）直接使用原版标题界面的全景图纹理槽，项目里没有它的 png 文件；其余 17 个版本各有一套图片。
+- 内置全景图随模组打包；素材来源为 Minecraft，版权归 Mojang/Microsoft 所有，用于展示历史标题界面。
+- 自动切换只在标题界面计时，仅在内置全景预设间切换；没有候选时会再等一个间隔。
+- 缺少兼容的 WATERMeDIA 双前置或未就绪时，视频无法播放；其它全景与功能继续工作。可到「选项 → 视频与显示」重新检测。
+- 鼠标拖动、惯性、模糊与自动切换的数值行为已有部分逻辑验证，但实际观感、手感和不同环境下的显示仍需在游戏内确认。
+- 模组代码采用 **MIT** 许可。源码、问题与更新：<https://github.com/EX-ist/panorama-engine>。
 
-> 内置图片来自 Minecraft Wiki 的标题界面全景图（`JE_<版本>_panorama_<n>.png`），由项目作者下载后按预设 id 重命名；1.16 与特殊分类的图片同样由作者提供。已知缺口：wiki 上没有 `JE_1.21`，1.21 预设使用 `BE_1.21.0_Panorama_*`（基岩版）；`JE_1.18_panorama_5.png`（底面）缺失，该面暂用生成的黄昏草地占位图顶替（1024×1024，与其余五面同尺寸）。特殊分类的源文件名形如 `BE_Halloween_2022_panorama_<n>.png`，Minecraft Dungeons II 对应 `Panorama_alternate_<n>.png`。注意下载到的图必须是真正的 PNG；`BE_Halloween_2022` 的原始文件是扩展名为 .png 的 JPEG，已重新编码。自行替换时请先确认文件头是 `89 50 4E 47`。
+---
 
-## 分类
+## English
 
-- 分类由 `PanoramaCategory` 枚举定义（`VANILLA`、`SPECIAL`、`CUSTOM`），每个预设记录都带分类。
-- 选择界面按分类生成三个 YACL `ConfigCategory`，页签显示 `panorama-switcher.category.*`。
+Panorama Engine is a **client-side Fabric mod for Minecraft: Java Edition**. It lets you pick, preview and switch the 3D panorama behind the title screen: bundled panoramas from earlier releases and special editions, plus your own six-face cubes, still images and videos.
 
-## 添加新预设
+Current version: **1.1.6+26.3**. UI languages: Simplified Chinese and English.
 
-1. 在 `PanoramaPresets.ALL` 中加一行：原版用 `create("v1_xx")`，特殊用 `special("xx")`；当前版本请复用 `CURRENT`（指向 `VANILLA_TEXTURE`）。
-2. 放入对应的 6 张 `<id>_*.png` 到 `textures/panorama/`；悬停缩略图会自动取其中的 `<id>_1.png`，不需要额外生成。
-3. 在 `en_us.json` / `zh_cn.json` 添加 `panorama-switcher.preset.<id>`。
-4. 如果新增自定义分类之外的新页签，还需要在 `PanoramaCategory` 和 `PanoramaSelectScreen.buildCategory` 中同步。
+### Requirements and installation
 
-## 本地化键
-
-| 键 | 用途 |
+| Item | Version |
 | --- | --- |
-| `panorama-switcher.button.tooltip` | 标题界面小按钮 Tooltip |
-| `panorama-switcher.screen.title` | 选择界面标题 |
-| `panorama-switcher.screen.switch` | 未选中项的按钮文字 |
-| `panorama-switcher.screen.current` | 当前项的按钮文字（已选） |
-| `panorama-switcher.screen.preview` | 悬停描述文字 |
-| `panorama-switcher.screen.upload` | 上传压缩包按钮 |
-| `panorama-switcher.screen.upload_title` | 文件选择对话框标题 |
-| `panorama-switcher.screen.upload_hint` | 上传按钮的描述 |
-| `panorama-switcher.screen.custom_empty` | 自定义分类为空时的提示 |
-| `panorama-switcher.category.vanilla` / `.special` / `.custom` | 三个页签名称 |
-| `panorama-switcher.preset.<id>` | 各预设名称 |
+| Minecraft: Java Edition | **26.3** |
+| Java | **25** |
+| Fabric Loader | **0.20.1 or newer** |
+| Fabric API | compatible with 26.3 (`0.167.0+26.3` used for development) |
+| Yet Another Config Lib (YACL) | **3.9.7 or newer**, required for the settings UI |
+| Mod Menu (optional) | **21.0.2 or newer**, to open the picker from the mod list |
+| WATERMeDIA and WATERMeDIA: Binaries (optional) | both required for video playback, **3.0.4 up to but excluding 3.1** |
 
-## 实现要点
+Put `panorama-engine-1.1.6+26.3.jar`, Fabric API and YACL in your instance's `mods` folder and launch the game. Settings are client-side; a normal server needs no setup. The video mods are optional at launch: without them only video playback is unavailable, and other panoramas and vanilla gameplay are unaffected.
 
-- `TitleScreenMixin` 在 `TitleScreen.init` 末尾找宽 98 的「选项」按钮，在左侧 24px 处加入「⇆」按钮。
-- `PanoramaSelectScreen` 继承 YACL 的 `YACLScreen`：`create(parent)` 用 `YetAnotherConfigLib.createBuilder()` 构建三个 `ConfigCategory`，每个预设一个 `ButtonOption`；悬停描述由 `OptionDescription.image(...)` 提供。
-- 选择后调用 `PanoramaManager.select`，保存配置并用 `TextureManager.registerAndLoad` 替换原版全景图纹理槽；`CubeMap` 每帧按槽位取纹理，因此立即生效。
-- `CubeMapTextureMixin` 在纹理（重新）加载时返回所选预设的六张图，因此资源重载、切换语言、修改视频设置后选择依然生效；选中当前版本时跳过替换，避免自我递归。
-- 自定义全景图由 `ZipCubeMapTexture` 实现：重写 `loadContents`，按排序读六张图并用 `NativeImage.copyRect` 纵向拼成 6 倍高立方体贴图，再注册到原版槽位。
-- `PanoramaModMenu` 实现 Mod Menu 的 `ModMenuApi`，`getModConfigScreenFactory()` 返回 `PanoramaSelectScreen::create`；`fabric.mod.json` 的 `modmenu` entrypoint 指向它。
-- 依赖声明：`fabric.mod.json` 的 `depends` 包含 `yet_another_config_lib_v3 >=3.9.7`，`recommends` 包含 `modmenu >=21.0.2`。
+### Opening the picker
+
+A small button with the **vanilla 16×16 painting item icon** sits immediately left of **Options** on the title screen (the button background is still the vanilla button style). Its tooltip reads "Change the title screen panorama" and clicking opens **Select Panorama**. With Mod Menu installed, the config button in the mod list opens it too.
+
+There are four tabs:
+
+- **Vanilla**: bundled Java Edition title-screen panoramas, including historical releases and the current version.
+- **Special**: April Fools' snapshots, Bedrock Edition and other special Minecraft title panoramas.
+- **Custom**: files in your `panorama` folder and title panoramas found in installed resource packs.
+- **Options**: mod settings, arranged in **Panorama Behavior**, **Panorama Effects** and **Video & Display** groups.
+
+Hover a built-in preset for a preview (a 256×256 thumbnail is generated on first use and cached). A click applies the panorama immediately and saves it; the selected row shows **(selected)**.
+
+### Options
+
+#### Panorama Behavior
+
+| Setting | What it does |
+| --- | --- |
+| Enable panorama engine | On by default. When off, the title screen uses the game's and your enabled resource packs' panorama again. Your saved choice is kept and restored on re-enable. |
+| Panorama on launch | **Default** keeps the last choice; **Random** picks another built-in preset on each launch. |
+| Auto switch panorama | Off by default. See the timing rules below. |
+| Auto switch frequency | Slider, **1–60 minutes**, default 5. |
+| Image/video background | On by default. A still image or video covers each screen that shows a panorama (cover-fit, cropped rather than stretched). When off, those screens return to the six-face panorama. Video pauses while its screen is hidden. |
+| Mouse control panorama | On by default. See mouse controls below. |
+
+**Auto switching** is counted only while the mod and this option are enabled and the title screen is shown. When the time is up it switches to another **built-in** preset (Vanilla, Special or Current), never a custom file. Entering a world, opening settings or any other screen pauses the timer and keeps the remaining time; returning to the title resumes it. Choosing a panorama manually, changing the interval or turning the switch on again restarts the countdown. If no other built-in preset is available, it waits another interval and tries again.
+
+**Mouse control**: on a screen showing the six-face panorama, hold the left mouse button and drag horizontally on an empty area to spin it. Dragging adds speed; after release the momentum gradually slows while vanilla's own rotation continues. Buttons, sliders and lists keep priority and do not start a background drag. Turn the option off for ordinary automatic rotation only. It does not apply to a still-image or video background.
+
+#### Panorama Effects
+
+| Setting | What it does |
+| --- | --- |
+| Blur strength | Slider, **0–100**, default 0 (untouched). |
+| Blur type | **Gaussian Blur** (default) or **Pixelate**. |
+
+Effects are applied to six-face panoramas and still-image backgrounds while their texture is loaded or applied; zero strength keeps the original image. Videos are rendered live by WATERMeDIA and are not blurred or pixelated, and preview thumbnails stay sharp.
+
+#### Video & Display
+
+The **WATERMeDIA video backend (optional)** row shows the video backend state: not installed, loading or initializing, or ready. Click it to check again. If it is missing or not ready, only videos cannot play; a saved video selection is kept. Install both WATERMeDIA and WATERMeDIA: Binaries 3.0.4–3.0.x, restart the game, then check this row again.
+
+### Custom panoramas
+
+Place files in the `panorama` folder in the game directory (next to `mods` and `config`), or use **Upload file** on the Custom tab. Uploading copies the file into `panorama` without moving or changing the original. If the name is taken, ` (2)`, ` (3)` and so on are appended; existing files are never overwritten. Import runs asynchronously and shows "Importing file..."; a failure is reported while the previous selection remains active.
+
+Three formats are accepted. The file name without its extension is the display name.
+
+**Six-face archive (`.zip`)**
+
+- The archive must contain **exactly six** PNG, JPG or JPEG images; other files are ignored. All six must be **square and the same size**.
+- Images are sorted by full entry path, case-insensitively, and used as faces `panorama_0` through `panorama_5`. Keeping them at the archive root as `0.png`–`5.png` is recommended. `__MACOSX/` metadata is ignored. Face order determines seams and orientation; the mod does not check whether the artwork is oriented correctly.
+- Missing faces, extra images or mismatched dimensions make the archive unusable as a panorama; the previous selection stays active.
+
+**Single still image (`.png`, `.jpg`, `.jpeg`)**
+
+With **Image/video background** on, it is drawn as a full-screen cover-fit background (centred, cropped to the window aspect). With that option off, a selected still image is not used as a six-face cube; the screens keep the vanilla flow.
+
+**Video (`.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`)**
+
+Played by external WATERMeDIA without modifying the original file. Without compatible video mods the entry is still listed but cannot play. Recognising an extension does not guarantee every codec works; decoding depends on the installed WATERMeDIA and your system. Install the two separate mods **WATERMeDIA** and **WATERMeDIA: Binaries** (3.0.4 or newer, before 3.1). They are not bundled. No separate FFmpeg path is needed; an old `ffmpegPath` field is ignored.
+
+### Panoramas from resource packs
+
+The mod scans installed resource packs for title-screen panoramas, including packs not enabled on the Resource Packs screen. These entries appear on the **Custom** tab marked **(Resource Pack)** or **(Resource Pack, Still)**, and can be previewed and selected like local panoramas.
+
+With **Enable panorama engine** off, the title screen returns to the vanilla flow driven by your enabled packs. Whether a pack panorama displays correctly depends on the pack's files, face orientation and format.
+
+### Configuration and caches
+
+Changes in the UI save automatically to `config/panorama-engine.json`. You may edit it manually (closing the game first is advised). Missing or invalid fields fall back to defaults; out-of-range numbers are clamped.
+
+| Key | Type and default | Purpose |
+| --- | --- | --- |
+| `panorama` | string, default `current` | Last selected preset or custom identifier. |
+| `enabled` | boolean, default `true` | Whether the mod is active. |
+| `launch` | `default` or `random`, default `default` | Keep the last choice, or pick a random built-in preset at startup. |
+| `autoSwitch` | boolean, default `false` | Automatically switch while the title screen stays open. |
+| `staticBackground` | boolean, default `true` | Whether a still image or video fills panorama screens. |
+| `mousePanorama` | boolean, default `true` | Whether mouse drag and inertia are enabled. |
+| `intervalMinutes` | integer, default `5` | Auto-switch delay, 1–60 minutes. |
+| `blurStrength` | integer, default `0` | Background effect strength, 0–100. |
+| `blurType` | `gaussian` or `pixelate`, default `gaussian` | Gaussian blur or pixelation. |
+
+If no new config exists but an old `config/panorama-switcher.json` is present, the old selection is read and migrated; obsolete fields are ignored.
+
+- `config/panorama-engine/thumbnails/`: hover-preview cache. Safe to delete; regenerated as needed.
+- `panorama/`: your custom files, created when first needed. It is **not a cache**; do not delete its images, archives or videos with it.
+
+### Building from source
+
+JDK 25 is required. From the repository root:
+
+```powershell
+& '.\gradlew.bat' build --console=plain
+```
+
+The output is `build/libs/panorama-engine-<version>+26.3.jar`; the current `gradle.properties` version is `1.1.6+26.3`, giving `panorama-engine-1.1.6+26.3.jar`. The bundled 512×512 panorama art makes the jar about 100 MB.
+
+This is a Fabric Loom split-sources project. Client code lives mainly under `src/client/java/panorama/engine/client/`; language files live under `src/main/resources/assets/panorama-engine/lang/`. Built-in presets are discovered from subfolders of `src/main/resources/assets/panorama-engine/textures/panorama/Vanilla/` and `Special/`: the folder name is the version label, and each folder needs exactly six face images sorted by file name. To add a version, add six faces in that layout and rebuild; no Java change is needed for that discovery.
+
+Compilation references WATERMeDIA's static API, so the unmodified official `watermedia-3.0.4.jar` and `watermedia_binaries-3.0.4.jar` must be placed in `libs/watermedia/` (the local repository in `build.gradle`). These binaries are **not committed to this repository** and are not packed into this mod. Prepare those two files before building from a fresh clone. Players still install the matching video mods separately for playback.
+
+A Minecraft-independent harness checks the auto-switch state machine:
+
+```powershell
+javac -encoding UTF-8 -d build/timer-harness src/client/java/panorama/engine/client/AutoSwitchTimer.java tools/AutoSwitchTimerHarness.java
+java -Dfile.encoding=UTF-8 -cp build/timer-harness panorama.engine.client.AutoSwitchTimerHarness
+```
+
+It drives `AutoSwitchTimer` through a manual clock and checks timing, pause, reset and manual/automatic switching semantics only. It does not replace in-game checks of rendering, mouse feel, videos or resource packs.
+
+### Notes, limitations and licence
+
+- Built-in art is bundled with the mod and comes from the Minecraft, copyright Mojang/Microsoft; it is included to display historical title screens.
+- Auto switching counts only on the title screen and chooses among built-in presets only; with no alternative it waits another interval.
+- Without compatible WATERMeDIA mods, or while they are not ready, videos cannot play while other panoramas and features keep working. Check **Options → Video & Display** again to refresh the backend state.
+- Some of the drag, inertia, blur and auto-switch numeric behaviour has logic-level checks, but visual results and feel still need in-game verification on the target environment.
+- Mod code is **MIT** licensed. Source, issues and updates: <https://github.com/EX-ist/panorama-engine>.

@@ -38,3 +38,8 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# local build logs and compile-time-only dependencies
+build-*.log
+build-log.txt
+/libs/watermedia/
