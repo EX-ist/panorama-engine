@@ -134,7 +134,7 @@ Panorama Engine 是一个面向 Minecraft: Java Edition 的 Fabric 客户端模�
 
 项目使用 Fabric Loom 的 split sources：主要客户端代码位于 `src/client/java/panorama/engine/client/`，语言文件位于 `src/main/resources/assets/panorama-engine/lang/`。内置预设从 `src/main/resources/assets/panorama-engine/textures/panorama/` 的 `Vanilla/` 与 `Special/` 子文件夹自动扫描：版本文件夹名即显示名，每文件夹需正好六张按文件名排序的面图。要增加版本，放入同格式的六个面并重新构建即可；具体命名无需改 Java。
 
-编译时引用 WATERMeDIA 静态 API，因此需要把官方**未修改**的 `watermedia-3.0.4.jar` 与 `watermedia_binaries-3.0.4.jar` 放到 `libs/watermedia/`（由 `build.gradle` 的本地仓库读取）。这些二进制**不会提交到仓库**，也不会被本模组打包；发布或他人克隆后自行构建前需准备这两个文件。视频播放还需要用户自行安装对应运行前置。
+编译时引用 WATERMeDIA 静态 API。本地手动构建需要把官方**未修改**的 `watermedia-3.0.4.jar` 与 `watermedia_binaries-3.0.4.jar` 放到 `libs/watermedia/`（由 `build.gradle` 的本地仓库读取）。GitHub Actions 的 `build` 工作流会在构建前从 SrRapero720/watermedia 与 SrRapero720/watermedia-binaries 的 `3.0.4` release 下载这两个文件，并按固定 SHA-256 校验；校验失败会停止构建。这些二进制**不会提交到仓库**，也不作为 Actions 制品上传，也不会被本模组打包。玩家播放视频仍需自行安装对应运行前置。工作流构建成功后只上传 `panorama-engine-1.1.6+26.3.jar`（不再上传 sources jar 或编译依赖）。
 
 附带一个不依赖 Minecraft 的自动切换状态机验证程序：
 
@@ -287,7 +287,7 @@ The output is `build/libs/panorama-engine-<version>+26.3.jar`; the current `grad
 
 This is a Fabric Loom split-sources project. Client code lives mainly under `src/client/java/panorama/engine/client/`; language files live under `src/main/resources/assets/panorama-engine/lang/`. Built-in presets are discovered from subfolders of `src/main/resources/assets/panorama-engine/textures/panorama/Vanilla/` and `Special/`: the folder name is the version label, and each folder needs exactly six face images sorted by file name. To add a version, add six faces in that layout and rebuild; no Java change is needed for that discovery.
 
-Compilation references WATERMeDIA's static API, so the unmodified official `watermedia-3.0.4.jar` and `watermedia_binaries-3.0.4.jar` must be placed in `libs/watermedia/` (the local repository in `build.gradle`). These binaries are **not committed to this repository** and are not packed into this mod. Prepare those two files before building from a fresh clone. Players still install the matching video mods separately for playback.
+Compilation references WATERMeDIA's static API. For a local build, place the unmodified official `watermedia-3.0.4.jar` and `watermedia_binaries-3.0.4.jar` in `libs/watermedia/` (the local repository in `build.gradle`). The GitHub Actions `build` workflow instead downloads those two files from the `3.0.4` releases of SrRapero720/watermedia and SrRapero720/watermedia-binaries before building and verifies their pinned SHA-256 checksums; a mismatch stops the build. These binaries are **not committed to this repository**, are not uploaded as Actions artifacts and are not packed into this mod. Players still install the matching video mods separately for playback. After a successful workflow build, only `panorama-engine-1.1.6+26.3.jar` is uploaded as an artifact (no sources jar or compile-time dependencies).
 
 A Minecraft-independent harness checks the auto-switch state machine:
 

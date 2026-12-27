@@ -19,12 +19,33 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      - name: download pinned WATERMeDIA compile dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/libs/watermedia"
+          mkdir -p "$dest"
+          # Both jars are compileOnly inputs, never shipped in this mod's jar or as artifacts.
+          # Versions and SHA-256 checksums are pinned to official GitHub release assets.
+          curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 20 \
+            --output "$dest/watermedia-3.0.4.jar" \
+            "https://github.com/SrRapero720/watermedia/releases/download/3.0.4/watermedia-3.0.4.jar"
+          curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 20 \
+            --output "$dest/watermedia_binaries-3.0.4.jar" \
+            "https://github.com/SrRapero720/watermedia-binaries/releases/download/3.0.4/watermedia_binaries-3.0.4.jar"
+          printf '%s  %s\n' \
+            '1dc4a334d421792baaf56eff7fac4e0f999bbd702be5a41ab8a0ab48b747680f' "$dest/watermedia-3.0.4.jar" \
+            'f25d3f4021489e49bbd3adc949afcca429f5d1e236834328166fabf75db3c2e3' "$dest/watermedia_binaries-3.0.4.jar" \
+            | sha256sum --check --strict
+
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: build
         run: ./gradlew build
       - name: capture build artifacts
+        if: ${{ success() }}
         uses: actions/upload-artifact@v7
         with:
-          name: Artifacts
-          path: build/libs/
+          name: panorama-engine-1.1.6+26.3
+          path: build/libs/panorama-engine-1.1.6+26.3.jar
+          if-no-files-found: error
