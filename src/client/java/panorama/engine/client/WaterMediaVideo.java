@@ -3,7 +3,6 @@ package panorama.engine.client;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -40,7 +39,6 @@ public final class WaterMediaVideo {
 	private final Path source;
 	private final Minecraft minecraft;
 	private final Thread renderThread;
-	private final ConcurrentLinkedQueue<Runnable> renderTasks = new ConcurrentLinkedQueue<>();
 	private final AtomicBoolean releaseQueued = new AtomicBoolean();
 	private GLEngine engine;
 	private MediaPlayer player;
@@ -101,33 +99,32 @@ public final class WaterMediaVideo {
 			throw new IOException("WATERMeDIA could not resolve the local video");
 		}
 
-		if (onReady != null) {
-			video.mrl.subscribe(resolved -> minecraft.execute(() -> video.afterResolved(onReady)));
-		}
+		// Subscribe even without a ready callback: the source may already be cached as
+		// LOADED (a previously played video), and MRL does not replay that state later.
+		// The subscription either runs now or when fetching finishes, never both.
+		video.mrl.subscribe(resolved -> minecraft.execute(video::afterResolved));
 
 		return video;
 	}
 
-	private void afterResolved(Runnable onReady) {
-		if (this.closing) {
+	private void afterResolved() {
+		if (this.closing || this.player != null) {
 			return;
 		}
 		MRL.Status status = this.mrl.status();
 
 		if (status == MRL.Status.LOADED) {
 			try {
-				this.startPlayer(onReady);
+				this.startPlayer();
 			} catch (RuntimeException exception) {
 				this.fail(exception.getMessage() == null ? exception.toString() : exception.getMessage(), true);
 			}
-		} else {
-			if (status != MRL.Status.FETCHING) {
-				this.fail("WATERMeDIA source resolution failed: " + status, true);
-			}
+		} else if (status != MRL.Status.FETCHING) {
+			this.fail("WATERMeDIA source resolution failed: " + status, true);
 		}
 	}
 
-	private void startPlayer(Runnable onReady) {
+	private void startPlayer() {
 		this.engine = PlayerAPI.glEngine(this.renderThread, this::submitRenderTask);
 		if (this.engine == null) {
 			throw new IllegalStateException("WATERMeDIA could not create its OpenGL engine");
@@ -161,32 +158,9 @@ public final class WaterMediaVideo {
 		PanoramaEngine.LOGGER.info("WATERMeDIA accepted panorama video {} (native resolution; initializing); hardware decoding is used when supported", this.source);
 	}
 
-	/**
-	 * GLEngine requires its executor to run its queued tasks on the render thread. We queue them
-	 * here and drain on every client tick from the render thread.
-	 */
+	/** Queues a task from WATERMeDIA's GLEngine; the mod's pure-Java pump drains it. */
 	private void submitRenderTask(Runnable task) {
-		if (this.closing) {
-			return;
-		}
-		this.renderTasks.add(task);
-	}
-
-	/** Drains GL tasks queued by WATERMeDIA's GLEngine. Called from the render thread each tick. */
-	public void pumpRenderTasks() {
-		if (this.closing) {
-			return;
-		}
-		Runnable task;
-		int budget = 64;
-		while (budget-- > 0 && (task = this.renderTasks.poll()) != null) {
-			try {
-				task.run();
-			} catch (RuntimeException exception) {
-				this.fail("WATERMeDIA OpenGL task failed", true);
-				PanoramaEngine.LOGGER.error("WATERMeDIA OpenGL task failed", exception);
-			}
-		}
+		VideoRenderPump.enqueue(task);
 	}
 
 	private void fail(String message, boolean notify) {
@@ -220,34 +194,48 @@ public final class WaterMediaVideo {
 		return this.failure == null ? "" : this.failure;
 	}
 
-	/** Draws the current WATERMeDIA texture as a cover-fit fullscreen background. */
-	public boolean drawFullscreen(GuiGraphicsExtractor graphics) {
-		if (this.closing || this.player == null || this.engine == null || this.player.status() == MediaPlayer.Status.ERROR) {
+	/** True once WATERMeDIA has published a usable texture for this video. */
+	public boolean hasDisplayableFrame() {
+		return !this.closing && this.player != null && this.engine != null
+				&& this.player.status() != MediaPlayer.Status.ERROR
+				&& this.player.texture() != 0L && this.player.width() > 0 && this.player.height() > 0;
+	}
+
+	/**
+	 * Binds the current WATERMeDIA texture without drawing it. A player that has just
+	 * published its first usable texture is promoted and its ready callback runs once.
+	 */
+	public boolean pollReady() {
+		if (!this.hasDisplayableFrame()) {
 			return false;
 		}
+		this.prepareSurface(this.player.texture(), this.player.width(), this.player.height());
+		return true;
+	}
 
-		long handle = this.player.texture();
-		if (handle == 0L) {
-			return false;
-		}
-
-		int texWidth = this.player.width();
-		int texHeight = this.player.height();
-		if (texWidth <= 0 || texHeight <= 0) {
-			return false;
-		}
-
+	private void prepareSurface(long handle, int texWidth, int texHeight) {
 		if (this.surfaceView == null || this.boundHandle != handle || this.firstFrameWidth != texWidth || this.firstFrameHeight != texHeight) {
 			this.surfaceView = ExternalView.create(handle, texWidth, texHeight);
 			this.boundHandle = handle;
 			boolean firstFrame = this.firstFrameWidth <= 0 || this.firstFrameHeight <= 0;
 			this.firstFrameWidth = texWidth;
 			this.firstFrameHeight = texHeight;
-
 			if (firstFrame && this.onReady != null) {
 				this.onReady.run();
 			}
 		}
+	}
+
+	/** Draws the current WATERMeDIA texture as a cover-fit fullscreen background. */
+	public boolean drawFullscreen(GuiGraphicsExtractor graphics) {
+		if (!this.hasDisplayableFrame()) {
+			return false;
+		}
+
+		long handle = this.player.texture();
+		int texWidth = this.player.width();
+		int texHeight = this.player.height();
+		this.prepareSurface(handle, texWidth, texHeight);
 
 		int screenWidth = graphics.guiWidth();
 		int screenHeight = graphics.guiHeight();
@@ -273,7 +261,12 @@ public final class WaterMediaVideo {
 		MediaPlayer toRelease = this.player;
 		this.player = null;
 		this.engine = null;
+		this.onReady = null;
+		this.onFailure = null;
 		if (toRelease != null) {
+			// WATERMeDIA's player releases its GL engine on the calling thread's executor.
+			// Always release on the client render thread and keep pumping our GL task queue
+			// while the asynchronous native teardown finishes.
 			this.minecraft.execute(() -> {
 				try {
 					toRelease.release();
@@ -282,7 +275,6 @@ public final class WaterMediaVideo {
 				}
 			});
 		}
-		this.renderTasks.clear();
 	}
 
 	/**

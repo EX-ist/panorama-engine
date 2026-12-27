@@ -83,13 +83,23 @@ Panorama Engine 是一个面向 Minecraft: Java Edition 的 Fabric 客户端模�
 
 **视频（`.mp4`、`.m4v`、`.mov`、`.mkv`、`.webm`、`.avi`）**
 
-由外部的 WATERMeDIA 播放，不修改原文件。未安装兼容视频前置时仍会列出但不能播放。列出扩展名不代表所有编码都受支持，解码依赖已安装的 WATERMeDIA 和系统环境。需要 **WATERMeDIA** 与 **WATERMeDIA: Binaries** 两个独立模组（3.0.4 或更新，低于 3.1）；它们不内置在本模组里，也不需要单独的 FFmpeg 路径配置。旧配置里的 `ffmpegPath` 会被忽略。
+由外部的 WATERMeDIA 播放，不修改原文件。播放中的视频会在第一帧真正可显示后才替换当前背景；切换另一段视频时，旧视频保持可见直到新视频就绪，新视频启动失败则继续显示旧视频并保留原选择。未安装兼容视频前置时仍会列出但不能播放。列出扩展名不代表所有编码都受支持，解码依赖已安装的 WATERMeDIA 和系统环境。需要 **WATERMeDIA** 与 **WATERMeDIA: Binaries** 两个独立模组（3.0.4 或更新，低于 3.1）；它们不内置在本模组里，也不需要单独的 FFmpeg 路径配置。旧配置里的 `ffmpegPath` 会被忽略。
 
 ### 资源包提供的全景图
 
 模组会扫描已安装资源包中的标题界面全景图，包括在「资源包」界面未启用的资源包；条目显示在「自定义」页，名称后带「（资源包）」或「（资源包，静态）」。可以像本地全景一样悬停预览和点击选择。
 
 关闭「启用全景图引擎」后，标题界面回到原版流程，由已启用的资源包决定背景。资源包全景的正常显示取决于资源包文件完整性、face 朝向和格式。
+
+### 全景截图快捷键
+
+打开原版「选项 → 控制 → 杂项」找到「将游戏内景象保存为全景图压缩包」。它**默认不绑定按键**，玩家可像其他原版控制项一样自行设置。
+
+进入一个已载入的世界后，在游戏内（没有打开其他界面）按一次快捷键：模组在当前位置当场渲染前、右、后、左、天顶、天底六个方向，使用 90° 全景相机，保存的是**你此刻周围的世界画面**，不是标题界面的旧全景贴图，也不是把窗口截图切成六份。六张图来自同一个视角位置，并在同一个世界刻紧接渲染；不包含物品栏、准星、文字或第一人称手持物，也不会为了截图改变你保存的 FOV、视角或渲染设置。世界的光照、天气、实体和方块按当时实况保留。
+
+输出写入游戏目录的 `panorama/`，按已有最大编号递增：`panorama-screenshot-0001.zip`、`0002.zip`……不覆盖已有压缩包。zip 内固定是 `panorama_0.png` 到 `panorama_5.png`（Minecraft 六方向），可以直接在「自定义」页作为全景图预览和使用，不需要再转码。截图有独立的游戏内渲染流程，不要求先选择六面预设；放在标题界面时只能查看标题背景，不会截屏。捕获期间不要退出世界或再次按键。
+
+截图时游戏会短暂渲染六个视角，随后在后台写入 PNG；模组把六张图放进自己的专用临时目录中转，等到六个文件都写完并校验为等大的正方形 PNG 后才生成你的 zip，随后删除临时目录。不会改动或占用你的 `screenshots/` 文件夹。失败或超时（60 秒）会给出提示，不留下不完整的 zip。此快捷键不依赖 WATERMeDIA，也不依赖你当前选择的是哪张全景图。
 
 ### 配置与缓存
 
@@ -226,7 +236,7 @@ With **Image/video background** on, it is drawn as a full-screen cover-fit backg
 
 **Video (`.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`)**
 
-Played by external WATERMeDIA without modifying the original file. Without compatible video mods the entry is still listed but cannot play. Recognising an extension does not guarantee every codec works; decoding depends on the installed WATERMeDIA and your system. Install the two separate mods **WATERMeDIA** and **WATERMeDIA: Binaries** (3.0.4 or newer, before 3.1). They are not bundled. No separate FFmpeg path is needed; an old `ffmpegPath` field is ignored.
+Played by external WATERMeDIA without modifying the original file. A playing video is replaced only when the next one has a displayable first frame: the old video stays visible while the new one loads, and a failed switch keeps the old video and its selection. Without compatible video mods the entry is still listed but cannot play. Recognising an extension does not guarantee every codec works; decoding depends on the installed WATERMeDIA and your system. Install the two separate mods **WATERMeDIA** and **WATERMeDIA: Binaries** (3.0.4 or newer, before 3.1). They are not bundled. No separate FFmpeg path is needed; an old `ffmpegPath` field is ignored.
 
 ### Panoramas from resource packs
 
@@ -255,6 +265,16 @@ If no new config exists but an old `config/panorama-switcher.json` is present, t
 - `config/panorama-engine/thumbnails/`: hover-preview cache. Safe to delete; regenerated as needed.
 - `panorama/`: your custom files, created when first needed. It is **not a cache**; do not delete its images, archives or videos with it.
 
+### Panorama screenshot shortcut
+
+Open vanilla **Options → Controls → Miscellaneous** to find **Save in-world panorama as zip**. It is **unbound by default**; assign any key or mouse button on the Controls screen as usual.
+
+Enter a loaded world and press the shortcut while in gameplay (no other screen open). The mod renders your surroundings on the spot in up, down and the four horizontal directions from your current position with a true 90-degree panorama camera. The zip contains what you actually see **around you in the world at that moment** — not the title screen's previously loaded panorama texture and not a window screenshot cut into six pieces. The six views share one eye position and are rendered back to back in the same world tick. They omit the hotbar, crosshair, text and first-person hand, and taking the picture does not change your saved FOV, view direction or render settings.
+
+Files are named sequentially in the game directory's `panorama/` folder: `panorama-screenshot-0001.zip`, `panorama-screenshot-0002.zip` and so on. Existing archives are never overwritten. Entries are `panorama_0.png` through `panorama_5.png` in Minecraft's six-face convention: preview and pick the zip directly on the **Custom** tab; no conversion is needed. This real in-world capture works regardless of the currently selected preset and does not require WATERMeDIA. On the title screen there is no current in-world view to capture, so the shortcut explains that you need to enter a world.
+
+The game briefly renders six views, then writes PNGs on a background thread. The mod stages them in its own temporary directory, waits until all six are written and checks that they are equally sized square PNGs, then creates your zip and removes that temporary directory. Your `screenshots/` folder is not changed or used. A failure or a 60-second timeout shows a notice and leaves no partial zip.
+
 ### Building from source
 
 JDK 25 is required. From the repository root:
@@ -277,6 +297,8 @@ java -Dfile.encoding=UTF-8 -cp build/timer-harness panorama.engine.client.AutoSw
 ```
 
 It drives `AutoSwitchTimer` through a manual clock and checks timing, pause, reset and manual/automatic switching semantics only. It does not replace in-game checks of rendering, mouse feel, videos or resource packs.
+
+Two more pure-Java harnesses cover screenshot archive naming, ZIP entry order and no-overwrite writes (`PanoramaScreenshotArchive` + `tools/PanoramaScreenshotHarness.java`), and the shared WATERMeDIA GL task pump (`VideoRenderPump` + `tools/VideoRenderPumpHarness.java`). Compile each with `javac -encoding UTF-8 -d build/<harness> <its sources>` and run the matching class from `panorama.engine.client`. These checks do not cover real in-world frame rendering or the WATERMeDIA player; those need in-game verification.
 
 ### Notes, limitations and licence
 

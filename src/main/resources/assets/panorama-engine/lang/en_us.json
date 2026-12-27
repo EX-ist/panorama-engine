@@ -70,5 +70,12 @@
   "panorama-engine.option.blur_type": "Blur type",
   "panorama-engine.option.blur_type.hint": "Choose how the background texture is processed: Gaussian blur or pixelation.",
   "panorama-engine.option.blur_type.gaussian": "Gaussian Blur",
-  "panorama-engine.option.blur_type.pixelate": "Pixelate"
+  "panorama-engine.option.blur_type.pixelate": "Pixelate",
+  "key.panorama-engine.capture": "Save in-world panorama as zip",
+  "panorama-engine.capture.saved": "Panorama screenshot saved as %s",
+  "panorama-engine.capture.failed": "Could not save the panorama screenshot: %s",
+  "panorama-engine.capture.in_world": "Enter a world to take a panorama screenshot of what you see",
+  "panorama-engine.capture.waiting": "Preparing panorama capture…",
+  "panorama-engine.capture.timed_out": "Panorama capture timed out waiting for six views; no archive was saved",
+  "panorama-engine.capture.close_screen": "Close the open screen before taking an in-world panorama"
 }

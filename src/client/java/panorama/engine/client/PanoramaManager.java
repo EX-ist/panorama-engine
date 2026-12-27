@@ -19,6 +19,11 @@ public final class PanoramaManager {
 	private static boolean launchResolved;
 	private static volatile StaticPanoramaTexture activeStatic;
 	private static volatile WaterMediaVideo activeVideo;
+	private static volatile WaterMediaVideo pendingVideo;
+	private static volatile PanoramaPreset pendingVideoPreset;
+	private static String pendingPreviousId;
+	private static long pendingVideoToken;
+	private static long videoTokenSequence;
 	private static boolean effectRefreshScheduled;
 
 	private PanoramaManager() {
@@ -79,7 +84,7 @@ public final class PanoramaManager {
 					return;
 				}
 
-				SelectionResult result = activateVideo(textureManager, preset, null);
+				SelectionResult result = activateVideo(textureManager, preset, preset.id());
 
 				if (result == SelectionResult.FAILED) {
 					LOGGER.error("Cannot start the panorama video {}", preset.id());
@@ -108,7 +113,7 @@ public final class PanoramaManager {
 		PanoramaPreset preset = selected();
 
 		if (preset.isVideo()) {
-			activateVideo(textureManager, preset, null);
+			activateVideo(textureManager, preset, PanoramaEngineConfig.selectedId());
 			return;
 		}
 
@@ -206,11 +211,12 @@ public final class PanoramaManager {
 		}
 	}
 
-	private static WaterMediaVideo applyVideo(TextureManager textureManager, PanoramaPreset preset) {
+	/** Starts a video as pending. The visible video/static image stays until its first frame. */
+	private static WaterMediaVideo applyVideo(TextureManager textureManager, PanoramaPreset preset, String fallbackId) {
 		WaterMediaVideo texture;
 
 		try {
-			texture = WaterMediaVideo.open(preset.video(), () -> refreshPicker());
+			texture = WaterMediaVideo.open(preset.video(), null);
 		} catch (IOException | RuntimeException exception) {
 			throw new RuntimeException("Cannot open the panorama video " + preset.video(), exception);
 		}
@@ -220,57 +226,144 @@ public final class PanoramaManager {
 			throw new RuntimeException("WATERMeDIA cannot play " + preset.video() + ": " + texture.failureDetail());
 		}
 
-		try {
-			// Clear any cube map left from the previous preset; the video is drawn over the screen.
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new CubeMapTexture(PanoramaPresets.VANILLA_TEXTURE));
-		} catch (RuntimeException exception) {
-			texture.release();
-			throw exception;
+		// A newer selection supersedes any previous pending video, but never the visible one.
+		WaterMediaVideo oldPending = pendingVideo;
+		String keepFallback = pendingVideo != null ? pendingPreviousId : fallbackId;
+		if (oldPending != null) {
+			oldPending.release();
 		}
 
-		// Keep any previous still background until the new video actually has a frame.
-		WaterMediaVideo previous = activeVideo;
-		activeVideo = texture;
-		texture.setReadyListener(() -> onVideoFirstFrame(preset, textureManager));
-		texture.setFailureListener(() -> onVideoFailure(preset));
-
-		if (previous != null) {
-			previous.release();
-		}
-
+		long token = ++videoTokenSequence;
+		pendingVideo = texture;
+		pendingVideoPreset = preset;
+		pendingPreviousId = keepFallback;
+		pendingVideoToken = token;
+		// Promotion is polled once per client tick after drawing checks. No render-thread
+		// callback into the manager is needed, and a stale callback can never promote it.
+		texture.setFailureListener(() -> schedulePendingVideoFailure(token));
+		LOGGER.info("Video panorama {} is loading; keeping the previous background visible until it can draw", preset.id());
 		return texture;
 	}
 
-	private static void onVideoFirstFrame(PanoramaPreset preset, TextureManager textureManager) {
-		if (!PanoramaEngineConfig.enabled() || activeVideo == null || !preset.id().equals(PanoramaEngineConfig.selectedId())) {
+	/**
+	 * Called once per client tick on the render thread. Drains WATERMeDIA's shared GL queue
+	 * and promotes a pending video only after it can actually draw a texture. The old video
+	 * is not released before that point, so a failure or slow load cannot expose the vanilla
+	 * cube or clear the newer player's state.
+	 */
+	public static void tickVideo() {
+		// Pure-Java pump first: with WATERMeDIA absent, do not resolve WaterMediaVideo or
+		// its optional field/lambda signatures (the static initializer would fail to link).
+		VideoRenderPump.drainShared(exception -> LOGGER.error("WATERMeDIA OpenGL task failed", exception));
+		WaterMediaVideo candidate = pendingVideo;
+
+		if (candidate != null) {
+			try {
+				if (candidate.pollReady()) {
+					onPendingVideoReady(pendingVideoToken);
+				}
+			} catch (RuntimeException exception) {
+				LOGGER.warn("Could not inspect the pending WATERMeDIA video panorama", exception);
+				failPendingVideo(pendingVideoToken);
+			}
+		}
+	}
+
+	/** Promotes a pending video to active; does nothing for superseded tokens. */
+	private static void onPendingVideoReady(long token) {
+		WaterMediaVideo next = pendingVideo;
+
+		if (token != pendingVideoToken || next == null || next.hasFailed() || !PanoramaEngineConfig.enabled()) {
 			return;
 		}
 
+		PanoramaPreset preset = pendingVideoPreset;
+
+		if (preset == null || !preset.id().equals(PanoramaEngineConfig.selectedId())
+				|| !next.hasDisplayableFrame()) {
+			return;
+		}
+
+		WaterMediaVideo previous = activeVideo;
+		activeVideo = next;
+		pendingVideo = null;
+		pendingVideoPreset = null;
+		pendingPreviousId = null;
+		pendingVideoToken = 0L;
+		next.setFailureListener(() -> scheduleActiveVideoFailure(preset, next));
+
+		// The video is drawn over the vanilla cube; clear the cube/static remnants now.
+		TextureManager textureManager = Minecraft.getInstance().getTextureManager();
+		registerVanillaPlaceholder(textureManager);
 		releaseStatic(textureManager);
+
+		if (previous != null && previous != next) {
+			previous.release();
+		}
+
+		LOGGER.info("Video panorama {} is now active", preset.id());
 		refreshPicker();
 	}
 
-	private static void onVideoFailure(PanoramaPreset preset) {
-		Minecraft minecraft = Minecraft.getInstance();
+	private static void registerVanillaPlaceholder(TextureManager textureManager) {
+		try {
+			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new CubeMapTexture(PanoramaPresets.VANILLA_TEXTURE));
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Could not clear the cube map behind the video panorama", exception);
+		}
+	}
 
+	private static void schedulePendingVideoFailure(long token) {
+		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft == null) {
 			return;
 		}
+		Runnable notify = () -> failPendingVideo(token);
+		if (minecraft.isSameThread()) {
+			notify.run();
+		} else {
+			minecraft.execute(notify);
+		}
+	}
 
+	/** Rolls back a failed pending video without restarting or releasing the visible background. */
+	private static void failPendingVideo(long token) {
+		WaterMediaVideo failed = pendingVideo;
+
+		if (token != pendingVideoToken || failed == null) {
+			return;
+		}
+
+		PanoramaPreset preset = pendingVideoPreset;
+		String fallback = pendingPreviousId != null ? pendingPreviousId : PanoramaPresets.DEFAULT_ID;
+		pendingVideo = null;
+		pendingVideoPreset = null;
+		pendingPreviousId = null;
+		pendingVideoToken = 0L;
+		failed.release();
+		PanoramaEngineConfig.setSelectedId(fallback);
+
+		if (preset != null) {
+			LOGGER.warn("Cannot play WATERMeDIA video panorama {}: {}; kept the previous selection", preset.id(), failed.failureDetail());
+			PanoramaNotifications.show(Component.translatable("panorama-engine.video.playback_failed", preset.name(), failed.failureDetail()));
+		}
+
+		refreshPicker();
+	}
+
+	private static void scheduleActiveVideoFailure(PanoramaPreset preset, WaterMediaVideo video) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft == null) {
+			return;
+		}
 		Runnable notify = () -> {
-			if (!preset.id().equals(PanoramaEngineConfig.selectedId())) {
+			if (activeVideo != video) {
 				return;
 			}
-
-			String detail = "";
-			WaterMediaVideo current = activeVideo;
-			if (current != null) {
-				detail = current.failureDetail();
-			}
-			PanoramaNotifications.show(Component.translatable("panorama-engine.video.playback_failed", preset.name(), detail));
+			LOGGER.warn("Active WATERMeDIA video panorama {} failed: {}", preset.id(), video.failureDetail());
+			PanoramaNotifications.show(Component.translatable("panorama-engine.video.playback_failed", preset.name(), video.failureDetail()));
 			refreshPicker();
 		};
-
 		if (minecraft.isSameThread()) {
 			notify.run();
 		} else {
@@ -279,6 +372,15 @@ public final class PanoramaManager {
 	}
 
 	private static void releaseVideo(TextureManager textureManager) {
+		WaterMediaVideo pending = pendingVideo;
+		pendingVideo = null;
+		pendingVideoPreset = null;
+		pendingPreviousId = null;
+		pendingVideoToken = 0L;
+		if (pending != null) {
+			pending.release();
+		}
+
 		WaterMediaVideo current = activeVideo;
 		activeVideo = null;
 
@@ -287,14 +389,9 @@ public final class PanoramaManager {
 		}
 	}
 
-	/** Releases the active WATERMeDIA playback resources when the client stops. */
+	/** Releases WATERMeDIA playback resources when the client stops. */
 	public static void releaseAll() {
-		WaterMediaVideo current = activeVideo;
-		activeVideo = null;
-
-		if (current != null) {
-			current.release();
-		}
+		releaseVideo(null);
 	}
 
 	private static void restoreVanillaSlot(TextureManager textureManager) {
@@ -306,13 +403,23 @@ public final class PanoramaManager {
 	 * background. Returns false when no usable background is active, so the caller can keep
 	 * the vanilla background.
 	 */
-	public static boolean renderFullscreenBackground(GuiGraphicsExtractor graphics) {
-		WaterMediaVideo video = activeVideo;
+	/** True while the selected background is the six-face cube, not a still image or video. */
+	public static boolean isShowingCubeMap() {
+		return PanoramaEngineConfig.enabled() && !selected().isStatic() && !selected().isVideo()
+				&& activeStatic == null && activeVideo == null;
+	}
 
-		if (video != null) {
-			// Always pump the GL task executor each frame, even while the background is disabled.
-			video.pumpRenderTasks();
-		}
+	/** Rebuilds the open picker after the custom folder gained a new screenshot zip. */
+	public static void refreshPickerAfterFileChange() {
+		refreshPicker();
+	}
+
+	public static boolean renderFullscreenBackground(GuiGraphicsExtractor graphics) {
+		// Always pump the shared GL task queue, including while a video is pending or the
+		// fullscreen background option is off; WATERMeDIA needs it to upload new frames.
+		// Keep this call on the optional-free pump so no-WATERMeDIA launches never load it.
+		VideoRenderPump.drainShared(exception -> LOGGER.error("WATERMeDIA OpenGL task failed", exception));
+		WaterMediaVideo video = activeVideo;
 
 		if (!PanoramaEngineConfig.enabled() || !PanoramaEngineConfig.staticBackground()) {
 			return false;
@@ -401,7 +508,9 @@ public final class PanoramaManager {
 			SelectionResult result = activateVideo(textureManager, preset, previous);
 
 			if (result == SelectionResult.FAILED) {
-				restoreSelection(textureManager, previous);
+				// The old video/still/cube was never released: only undo the saved choice.
+				// Re-applying it here would start a duplicate player or flash the vanilla cube.
+				PanoramaEngineConfig.setSelectedId(previous);
 			}
 
 			return result;
@@ -446,7 +555,7 @@ public final class PanoramaManager {
 		}
 
 		try {
-			applyVideo(textureManager, preset);
+			applyVideo(textureManager, preset, previous);
 			return SelectionResult.APPLIED;
 		} catch (RuntimeException exception) {
 			LOGGER.warn("Cannot start the WATERMeDIA panorama video {}: {}", preset.id(), exception.getMessage());

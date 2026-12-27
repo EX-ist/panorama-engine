@@ -70,5 +70,12 @@
   "panorama-engine.option.blur_type": "模糊类型",
   "panorama-engine.option.blur_type.hint": "选择背景贴图的处理方式：高斯模糊或像素化。",
   "panorama-engine.option.blur_type.gaussian": "高斯模糊",
-  "panorama-engine.option.blur_type.pixelate": "像素化"
+  "panorama-engine.option.blur_type.pixelate": "像素化",
+  "key.panorama-engine.capture": "将游戏内景象保存为全景图压缩包",
+  "panorama-engine.capture.saved": "全景图截图已保存为 %s",
+  "panorama-engine.capture.failed": "无法保存全景图截图：%s",
+  "panorama-engine.capture.in_world": "请先进入世界，再截取当前看到的世界全景",
+  "panorama-engine.capture.waiting": "正在准备全景截图…",
+  "panorama-engine.capture.timed_out": "全景截图等待六个方向的图片超时，未保存压缩包",
+  "panorama-engine.capture.close_screen": "请先关闭当前界面，再截取游戏内的全景图"
 }

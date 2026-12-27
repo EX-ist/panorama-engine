@@ -22,7 +22,12 @@ public class PanoramaEngineClient implements ClientModInitializer {
 		PanoramaEngine.LOGGER.info("Custom panoramas are read from {}", CustomPanoramas.directory());
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> PanoramaManager.applyOnStartup(client.getTextureManager()));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> PanoramaManager.releaseAll());
-		ClientTickEvents.END_CLIENT_TICK.register(PanoramaRotator::tick);
+		PanoramaScreenshot.initialize();
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			PanoramaManager.tickVideo();
+			PanoramaScreenshot.onClientTick();
+			PanoramaRotator.tick(client);
+		});
 		ScreenEvents.BEFORE_INIT.register(PanoramaMouseControl::onScreenInit);
 	}
 }
