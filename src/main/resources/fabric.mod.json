@@ -1,32 +1,32 @@
 {
 	"schemaVersion": 1,
-	"id": "panorama-switcher",
+	"id": "panorama-engine",
 	"version": "${version}",
-	"name": "Panorama switcher",
-	"description": "Adds a small button to the right of Accessibility on the title screen and lets you switch between panoramas from different Minecraft versions.",
+	"name": "Panorama Engine",
+	"description": "Adds a small button to the right of Accessibility on the title screen and lets you switch between panoramas from different Minecraft versions. Panorama folders are discovered automatically.",
 	"authors": [
 		"EX_es"
 	],
 	"contact": {
-		"sources": "https://github.com/EX-ist/panorama-switcher"
+		"sources": "https://github.com/EX-ist/panorama-engine"
 	},
 	"license": "MIT",
-	"icon": "assets/panorama-switcher/icon.png",
+	"icon": "assets/panorama-engine/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"panorama.switcher.PanoramaSwitcher"
+			"panorama.engine.PanoramaEngine"
 		],
 		"client": [
-			"panorama.switcher.client.PanoramaSwitcherClient"
+			"panorama.engine.client.PanoramaEngineClient"
 		],
 		"modmenu": [
-			"panorama.switcher.client.PanoramaModMenu"
+			"panorama.engine.client.PanoramaModMenu"
 		]
 	},
 	"mixins": [
 		{
-			"config": "panorama-switcher.client.mixins.json",
+			"config": "panorama-engine.client.mixins.json",
 			"environment": "client"
 		}
 	],
@@ -39,5 +39,9 @@
 	},
 	"recommends": {
 		"modmenu": ">=17.0.1"
+	},
+	"suggests": {
+		"watermedia": ">=3.0.4 <3.1",
+		"watermedia_binaries": ">=3.0.4 <3.1"
 	}
 }
