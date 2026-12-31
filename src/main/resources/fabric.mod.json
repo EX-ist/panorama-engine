@@ -3,7 +3,7 @@
 	"id": "panorama-engine",
 	"version": "${version}",
 	"name": "Panorama Engine",
-	"description": "Adds a small button next to Options on the title screen and lets you switch between panoramas from different Minecraft versions. Panorama folders are discovered automatically.",
+	"description": "Client-side title-screen panorama manager for Minecraft 26.3: pick bundled historical and special panoramas, your own six-face ZIPs, still images, videos (optional WATERMeDIA) or resource-pack panoramas; supports blur/pixelation, drag-to-spin inertia, auto-switching, launch randomisation and an in-world panorama screenshot shortcut.",
 	"authors": [
 		"EX_es"
 	],
