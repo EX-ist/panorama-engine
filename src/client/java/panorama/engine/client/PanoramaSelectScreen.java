@@ -16,6 +16,7 @@ import dev.isxander.yacl3.api.OptionDescription;
 import dev.isxander.yacl3.api.OptionGroup;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
+import dev.isxander.yacl3.api.controller.TickBoxControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
 import dev.isxander.yacl3.gui.OptionListWidget;
 import dev.isxander.yacl3.gui.YACLScreen;
@@ -97,6 +98,10 @@ public class PanoramaSelectScreen extends YACLScreen {
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		if (PanoramaManager.renderFullscreenBackground(graphics)) {
+			// The image/video was already drawn and a new stratum was opened for it, so the
+			// vanilla blur marker recorded here leaves the background blurred while the YACL
+			// tab background and widgets are drawn afterwards (sharp), like any vanilla screen.
+			this.extractBlurredBackground(graphics);
 			if (tabManager.getCurrentTab() instanceof dev.isxander.yacl3.gui.tab.TabExt tab) {
 				tab.renderBackground(graphics);
 			}
@@ -127,13 +132,11 @@ public class PanoramaSelectScreen extends YACLScreen {
 	}
 
 	private PanoramaCategory currentCategory() {
-		if (this.tabManager.getCurrentTab() instanceof YACLScreen.CategoryTab tab) {
-			String title = tab.getTabTitle().getString();
+		if (this.tabManager.getCurrentTab() != null && this.tabNavigationBar != null) {
+			int index = this.tabNavigationBar.getTabs().indexOf(this.tabManager.getCurrentTab());
 
-			for (PanoramaCategory category : PanoramaCategory.values()) {
-				if (category.label().getString().equals(title)) {
-					return category;
-				}
+			if (index >= 0 && index < PanoramaCategory.values().length) {
+				return PanoramaCategory.values()[index];
 			}
 		}
 
@@ -235,97 +238,72 @@ public class PanoramaSelectScreen extends YACLScreen {
 		reopen(parent, preset.category(), scrollOf(screen));
 	}
 
-	private static ButtonOption enabledOption(Screen parent) {
-		boolean enabled = PanoramaEngineConfig.enabled();
-
-		return ButtonOption.createBuilder()
+	private static Option<Boolean> enabledOption(Screen parent) {
+		return Option.<Boolean>createBuilder()
 				.name(Component.translatable("panorama-engine.option.enabled"))
-				.text(Component.translatable(enabled
-						? "panorama-engine.option.enabled.on"
-						: "panorama-engine.option.enabled.off"))
 				.description(OptionDescription.of(Component.translatable("panorama-engine.option.enabled.hint")))
-				.action((screen, option) -> setEnabled(!enabled, parent, screen))
+				.binding(
+						PanoramaEngineConfig.enabled(),
+						PanoramaEngineConfig::enabled,
+						value -> {
+							PanoramaEngineConfig.setEnabled(value);
+							if (value) {
+								if (PanoramaManager.requestSelect(PanoramaManager.selected()) == PanoramaManager.SelectionResult.FAILED) {
+									PanoramaEngine.LOGGER.warn("Could not re-apply the panorama after enabling the mod");
+								}
+							} else {
+								PanoramaManager.applyTo(Minecraft.getInstance().getTextureManager());
+							}
+						})
+				.controller(option -> TickBoxControllerBuilder.create(option))
 				.build();
 	}
 
-	private static void setEnabled(boolean enabled, Screen parent, YACLScreen screen) {
-		double scroll = scrollOf(screen);
-		PanoramaEngineConfig.setEnabled(enabled);
-
-		if (enabled) {
-			if (PanoramaManager.requestSelect(PanoramaManager.selected()) == PanoramaManager.SelectionResult.FAILED) {
-				PanoramaEngine.LOGGER.warn("Could not re-apply the panorama after enabling the mod");
-			}
-		} else {
-			PanoramaManager.applyTo(Minecraft.getInstance().getTextureManager());
-		}
-
-		reopen(parent, PanoramaCategory.OPTIONS, scroll);
-	}
-
-	private static ButtonOption staticBackgroundOption(Screen parent) {
-		boolean enabled = PanoramaEngineConfig.staticBackground();
-
-		return ButtonOption.createBuilder()
+	private static Option<Boolean> staticBackgroundOption(Screen parent) {
+		return Option.<Boolean>createBuilder()
 				.name(Component.translatable("panorama-engine.option.static_background"))
-				.text(Component.translatable(enabled
-						? "panorama-engine.option.static_background.on"
-						: "panorama-engine.option.static_background.off"))
 				.description(OptionDescription.of(Component.translatable("panorama-engine.option.static_background.hint")))
-				.action((screen, option) -> {
-					PanoramaEngineConfig.setStaticBackground(!enabled);
-					reopen(parent, PanoramaCategory.OPTIONS, scrollOf(screen));
-				})
+				.binding(
+						PanoramaEngineConfig.staticBackground(),
+						PanoramaEngineConfig::staticBackground,
+						PanoramaEngineConfig::setStaticBackground)
+				.controller(option -> TickBoxControllerBuilder.create(option))
 				.build();
 	}
 
-	private static ButtonOption mousePanoramaOption(Screen parent) {
-		boolean enabled = PanoramaEngineConfig.mousePanorama();
-
-		return ButtonOption.createBuilder()
+	private static Option<Boolean> mousePanoramaOption(Screen parent) {
+		return Option.<Boolean>createBuilder()
 				.name(Component.translatable("panorama-engine.option.mouse_panorama"))
-				.text(Component.translatable(enabled
-						? "panorama-engine.option.mouse_panorama.on"
-						: "panorama-engine.option.mouse_panorama.off"))
 				.description(OptionDescription.of(Component.translatable("panorama-engine.option.mouse_panorama.hint")))
-				.action((screen, option) -> {
-					PanoramaEngineConfig.setMousePanorama(!enabled);
-					reopen(parent, PanoramaCategory.OPTIONS, scrollOf(screen));
-				})
+				.binding(
+						PanoramaEngineConfig.mousePanorama(),
+						PanoramaEngineConfig::mousePanorama,
+						PanoramaEngineConfig::setMousePanorama)
+				.controller(option -> TickBoxControllerBuilder.create(option))
 				.build();
 	}
 
-	private static ButtonOption launchOption(Screen parent) {
-		boolean random = PanoramaEngineConfig.launchMode() == PanoramaEngineConfig.LaunchMode.RANDOM;
-
-		return ButtonOption.createBuilder()
+	private static Option<PanoramaEngineConfig.LaunchMode> launchOption(Screen parent) {
+		return Option.<PanoramaEngineConfig.LaunchMode>createBuilder()
 				.name(Component.translatable("panorama-engine.option.launch"))
-				.text(Component.translatable(random
-						? "panorama-engine.option.launch.random"
-						: "panorama-engine.option.launch.default"))
 				.description(OptionDescription.of(Component.translatable("panorama-engine.option.launch.hint")))
-				.action((screen, option) -> {
-					PanoramaEngineConfig.setLaunchMode(random
-							? PanoramaEngineConfig.LaunchMode.DEFAULT
-							: PanoramaEngineConfig.LaunchMode.RANDOM);
-					reopen(parent, PanoramaCategory.OPTIONS, scrollOf(screen));
-				})
+				.binding(
+						PanoramaEngineConfig.launchMode(),
+						PanoramaEngineConfig::launchMode,
+						PanoramaEngineConfig::setLaunchMode)
+				.controller(option -> EnumControllerBuilder.create(option).enumClass(PanoramaEngineConfig.LaunchMode.class))
 				.build();
 	}
 
-	private static ButtonOption autoSwitchOption(Screen parent) {
-		boolean enabled = PanoramaEngineConfig.autoSwitch();
-
-		return ButtonOption.createBuilder()
+	private static Option<Boolean> autoSwitchOption(Screen parent) {
+		return Option.<Boolean>createBuilder()
 				.name(Component.translatable("panorama-engine.option.auto_switch"))
-				.text(Component.translatable(enabled
-						? "panorama-engine.option.auto_switch.on"
-						: "panorama-engine.option.auto_switch.off"))
 				.description(OptionDescription.of(Component.translatable("panorama-engine.option.auto_switch.hint")))
-				.action((screen, option) -> {
-					PanoramaEngineConfig.setAutoSwitch(!enabled);
-					reopen(parent, PanoramaCategory.OPTIONS, scrollOf(screen));
-				})
+				.binding(
+						PanoramaEngineConfig.autoSwitch(),
+						PanoramaEngineConfig::autoSwitch,
+						PanoramaEngineConfig::setAutoSwitch)
+				.controller(option -> TickBoxControllerBuilder.create(option))
 				.build();
 	}
 
@@ -376,7 +354,7 @@ public class PanoramaSelectScreen extends YACLScreen {
 				.build();
 	}
 
-		private static ButtonOption waterMediaStatusOption() {
+	private static ButtonOption waterMediaStatusOption() {
 		return ButtonOption.createBuilder()
 				.name(Component.translatable("panorama-engine.option.watermedia"))
 				.text(Component.translatable("panorama-engine.option.watermedia.status." + WaterMediaSupport.statusMessage()))

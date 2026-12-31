@@ -1,6 +1,12 @@
 package panorama.engine.client;
 
+import java.util.Optional;
+
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.Version;
+import net.fabricmc.loader.api.VersionParsingException;
+import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 
 /**
  * Optional WATERMeDIA integration boundary. This class only references FabricLoader and a
@@ -10,13 +16,15 @@ import net.fabricmc.loader.api.FabricLoader;
 public final class WaterMediaSupport {
 	public static final String MOD_ID = "watermedia";
 	public static final String BINARIES_MOD_ID = "watermedia_binaries";
-	public static final String MIN_VERSION = "3.0.4";
+	/** Supported range shared by both companion mods, matching fabric.mod.json. */
+	public static final String SUPPORTED_RANGE = ">=3.0.4 <3.1";
 	private static volatile Boolean installed;
+	private static volatile String incompatibleReason;
 
 	private WaterMediaSupport() {
 	}
 
-	/** True when both WATERMeDIA and its required Binaries companion are installed at a compatible version. */
+	/** True when both WATERMeDIA and its required Binaries companion are installed in the supported range. */
 	public static boolean installed() {
 		Boolean cached = installed;
 		if (cached != null) {
@@ -28,23 +36,29 @@ public final class WaterMediaSupport {
 		boolean result = api && binaries;
 
 		if (result) {
-			try {
+			VersionPredicate range = supportedRange();
+
+			if (range == null) {
+				incompatibleReason = "version_range";
+				result = false;
+			} else {
 				String apiVersion = version(MOD_ID);
 				String binVersion = version(BINARIES_MOD_ID);
-				if (!atLeast(apiVersion, MIN_VERSION) || !atLeast(binVersion, MIN_VERSION)) {
-					PanoramaLogger.warnOnce("watermedia-old", "WATERMeDIA " + apiVersion + " / Binaries " + binVersion + " is older than required " + MIN_VERSION + "; update both; video panoramas are disabled");
+				boolean apiSupported = supports(range, apiVersion);
+				boolean binariesSupported = supports(range, binVersion);
+
+				if (!apiSupported || !binariesSupported) {
+					incompatibleReason = "version_range";
+					PanoramaLogger.warnOnce("watermedia-old", "WATERMeDIA " + apiVersion + " / Binaries " + binVersion + " is outside the supported range " + SUPPORTED_RANGE + "; update both; video panoramas are disabled");
 					result = false;
 				}
-			} catch (RuntimeException exception) {
-				result = false;
-				PanoramaLogger.warnOnce("watermedia-version", "Could not read WATERMeDIA versions; video panoramas are disabled");
 			}
 		}
 
 		if (!api) {
 			PanoramaLogger.warnOnce("watermedia-absent", "WATERMeDIA is not installed; video panoramas are disabled. The mod and all non-video panoramas still work");
 		} else if (!binaries) {
-			PanoramaLogger.warnOnce("watermedia-binaries-absent", "WATERMeDIA: Binaries is not installed; video panoramas cannot be decoded. Install both WATERMeDIA and WATERMeDIA: Binaries 3.0.4 or newer");
+			PanoramaLogger.warnOnce("watermedia-binaries-absent", "WATERMeDIA: Binaries is not installed; video panoramas cannot be decoded. Install both WATERMeDIA and WATERMeDIA: Binaries " + SUPPORTED_RANGE);
 		}
 
 		if (result) {
@@ -53,44 +67,33 @@ public final class WaterMediaSupport {
 		return result;
 	}
 
+	/** True when both mods are present but at least one is outside the supported version range. */
+	public static boolean incompatible() {
+		return !installed() && incompatibleReason != null;
+	}
+
+	private static VersionPredicate supportedRange() {
+		try {
+			return VersionPredicate.parse(SUPPORTED_RANGE);
+		} catch (VersionParsingException | RuntimeException exception) {
+			PanoramaLogger.warnOnce("watermedia-range", "Could not parse the supported WATERMeDIA range " + SUPPORTED_RANGE);
+			return null;
+		}
+	}
+
 	private static String version(String modId) {
-		return FabricLoader.getInstance().getModContainer(modId)
-				.map(container -> container.getMetadata().getVersion().getFriendlyString())
-				.orElse("0.0.0");
+		Optional<ModMetadata> metadata = FabricLoader.getInstance().getModContainer(modId).map(container -> container.getMetadata());
+		return metadata.map(value -> value.getVersion().getFriendlyString()).orElse("0.0.0");
 	}
 
-	private static boolean atLeast(String actual, String minimum) {
-		// Compare the numeric leading components; 3.0.4-beta and 3.0.4+26.3 both satisfy 3.0.4.
-		int[] a = numbers(actual);
-		int[] b = numbers(minimum);
-		for (int i = 0; i < Math.max(a.length, b.length); i++) {
-			int left = i < a.length ? a[i] : 0;
-			int right = i < b.length ? b[i] : 0;
-			if (left != right) {
-				return left > right;
-			}
+	/** Visible for the pure-Java harness; compares a friendly version string against the supported range. */
+	static boolean supports(VersionPredicate range, String friendlyVersion) {
+		try {
+			Version parsed = Version.parse(friendlyVersion);
+			return range.test(parsed);
+		} catch (VersionParsingException | RuntimeException exception) {
+			return false;
 		}
-		return true;
-	}
-
-	private static int[] numbers(String text) {
-		String[] parts = text.split("\\D+");
-		int[] out = new int[Math.min(4, parts.length)];
-		int count = 0;
-		for (String part : parts) {
-			if (part.isEmpty()) {
-				continue;
-			}
-			if (count >= out.length) {
-				break;
-			}
-			try {
-				out[count++] = Integer.parseInt(part);
-			} catch (NumberFormatException ignored) {
-				break;
-			}
-		}
-		return java.util.Arrays.copyOf(out, count);
 	}
 
 	/** Public runtime readiness flags; loaded only after installed() confirms both ids. */
@@ -108,7 +111,7 @@ public final class WaterMediaSupport {
 
 	public static String statusMessage() {
 		if (!installed()) {
-			return "needs_watermedia";
+			return incompatible() ? "incompatible" : "needs_watermedia";
 		}
 		if (!available()) {
 			return "watermedia_loading";

@@ -19,17 +19,17 @@ import panorama.engine.PanoramaEngine;
 
 /**
  * Discovers the panorama folders shipped inside the mod:
- * {@code assets/panorama-engine/textures/panorama/<Vanilla|Special>/<name>/<0..5}.png}.
+ * {@code assets/panorama-engine/textures/panorama/<vanilla|special>/<name>/<0..5}.png}.
  *
- * The resource manager cannot enumerate these folders because resource identifiers only
- * accept lowercase characters, while the folder names follow the user-facing spelling
- * ({@code Vanilla}, {@code Special}). The mod container's file system is used instead, so a
- * new version folder is picked up without any code or language change.
+ * The folder names are lowercase ({@code vanilla}, {@code special}) so they are valid
+ * resource paths and Fabric's resource-pack scanner does not log them as invalid. The mod
+ * container's file system is used instead of the resource manager, so a new version folder
+ * is picked up without any code or language change.
  */
 public final class PanoramaLibrary {
 	static final String ASSET_ROOT = "assets/panorama-engine/textures/panorama";
-	static final String VANILLA_DIRECTORY = "Vanilla";
-	static final String SPECIAL_DIRECTORY = "Special";
+	static final String VANILLA_DIRECTORY = "vanilla";
+	static final String SPECIAL_DIRECTORY = "special";
 	static final int FACE_COUNT = 6;
 
 	private static volatile List<PanoramaPreset> presets;

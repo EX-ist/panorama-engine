@@ -1,9 +1,12 @@
 package panorama.engine.client;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -20,6 +23,7 @@ import java.util.zip.ZipOutputStream;
 final class PanoramaScreenshotArchive {
 	static final String PREFIX = "panorama-screenshot-";
 	static final int FACE_COUNT = 6;
+	private static final int MAX_COLLISION_ATTEMPTS = 32;
 	private static final Pattern EXISTING = Pattern.compile(Pattern.quote(PREFIX) + "(\\d+)\\.zip", Pattern.CASE_INSENSITIVE);
 
 	private PanoramaScreenshotArchive() {
@@ -42,8 +46,9 @@ final class PanoramaScreenshotArchive {
 	}
 
 	/**
-	 * Writes exactly six PNG faces in vanilla order (0 through 5) using a temporary file in
-	 * the destination directory, then moves it into place without replacing an existing zip.
+	 * Writes exactly six PNG faces in vanilla order (0 through 5) into a brand new file.
+	 * The target is claimed atomically with CREATE_NEW, so an existing archive is never
+	 * overwritten and no temporary rename is needed.
 	 */
 	static Path writeNext(Path directory, List<Path> pngFaces) throws IOException {
 		if (pngFaces.size() != FACE_COUNT) {
@@ -56,32 +61,39 @@ final class PanoramaScreenshotArchive {
 		}
 
 		Files.createDirectories(directory);
-		Path temporary = Files.createTempFile(directory, ".panorama-screenshot-", ".zip.part");
-		try {
-			try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary))) {
-				for (int index = 0; index < FACE_COUNT; index++) {
-					ZipEntry entry = new ZipEntry(entryName(index));
-					entry.setTime(0L);
-					zip.putNextEntry(entry);
-					Files.copy(pngFaces.get(index), zip);
-					zip.closeEntry();
-				}
+		long highest = highestExistingSequence(directory);
+		for (int attempt = 0; attempt < MAX_COLLISION_ATTEMPTS; attempt++) {
+			Path target = directory.resolve(sequenceName(highest + 1L));
+			OutputStream raw;
+			try {
+				raw = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+			} catch (FileAlreadyExistsException collision) {
+				highest++;
+				continue;
 			}
 
-			List<String> existing = existingNames(directory);
-			for (int attempt = 0; attempt < 32; attempt++) {
-				Path target = directory.resolve(nextFileName(existing));
-				try {
-					Files.move(temporary, target);
-					return target;
-				} catch (FileAlreadyExistsException collision) {
-					existing.add(target.getFileName().toString());
+			boolean success = false;
+			try {
+				try (ZipOutputStream zip = new ZipOutputStream(raw)) {
+					for (int index = 0; index < FACE_COUNT; index++) {
+						ZipEntry entry = new ZipEntry(entryName(index));
+						entry.setTime(0L);
+						zip.putNextEntry(entry);
+						try (InputStream face = Files.newInputStream(pngFaces.get(index))) {
+							face.transferTo(zip);
+						}
+						zip.closeEntry();
+					}
+				}
+				success = true;
+			} finally {
+				if (!success) {
+					Files.deleteIfExists(target);
 				}
 			}
-			throw new IOException("Could not find a free screenshot file name in " + directory);
-		} finally {
-			Files.deleteIfExists(temporary);
+			return target;
 		}
+		throw new IOException("Could not find a free screenshot file name in " + directory);
 	}
 
 	static String entryName(int face) {
@@ -91,9 +103,24 @@ final class PanoramaScreenshotArchive {
 		return String.format(Locale.ROOT, "panorama_%d.png", face);
 	}
 
-	private static List<String> existingNames(Path directory) throws IOException {
+	private static String sequenceName(long number) {
+		return String.format(Locale.ROOT, PREFIX + "%04d.zip", number);
+	}
+
+	private static long highestExistingSequence(Path directory) throws IOException {
+		long highest = 0L;
 		try (Stream<Path> entries = Files.list(directory)) {
-			return new ArrayList<>(entries.map(path -> path.getFileName().toString()).toList());
+			List<String> names = new ArrayList<>(entries.map(path -> path.getFileName().toString()).toList());
+			for (String name : names) {
+				Matcher matcher = EXISTING.matcher(name);
+				if (matcher.matches()) {
+					try {
+						highest = Math.max(highest, Long.parseLong(matcher.group(1)));
+					} catch (NumberFormatException ignored) {
+					}
+				}
+			}
 		}
+		return highest;
 	}
 }

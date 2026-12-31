@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.state.gui.PanoramaRenderState;
+import net.minecraft.util.Mth;
 
 /**
  * Connects horizontal background drags on every screen to {@link PanoramaInertia}. Input is
@@ -166,22 +167,11 @@ public final class PanoramaMouseControl {
 		// Subtract the extra angle so a right drag and its coasting speed up the scroll
 		// in the same direction as the normal rotation; vanilla's spin is preserved.
 		minecraft.gameRenderer.gameRenderState().guiRenderState.panoramaRenderState =
-				new PanoramaRenderState(wrapDegrees(state.spin() - offset));
+				new PanoramaRenderState(Mth.wrapDegrees(state.spin() - offset));
 	}
 
 	private static float normalizedX(Screen screen, double x) {
 		return (float) x * REFERENCE_WIDTH / Math.max(1, screen.width);
 	}
 
-	private static float wrapDegrees(float degrees) {
-		float wrapped = degrees % 360.0F;
-
-		if (wrapped >= 180.0F) {
-			wrapped -= 360.0F;
-		} else if (wrapped < -180.0F) {
-			wrapped += 360.0F;
-		}
-
-		return wrapped;
-	}
 }

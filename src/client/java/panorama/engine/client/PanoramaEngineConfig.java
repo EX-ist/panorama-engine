@@ -3,31 +3,39 @@ package panorama.engine.client;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
+import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
+
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.resources.Identifier;
 
 import panorama.engine.PanoramaEngine;
 
 /**
  * JSON config: the selected panorama plus the behaviour switches shown on the Options tab.
- * A config written by the previous panorama-switcher layout is read once and migrated.
+ * Storage is delegated to YACL's {@code ConfigClassHandler} and Gson serializer; this class
+ * keeps the historical public accessors, value clamping and the one-time migration from the
+ * previous {@code panorama-switcher.json} layout.
  */
 public final class PanoramaEngineConfig {
 	/** How the panorama is chosen when the game starts. */
-	public enum LaunchMode {
+	public enum LaunchMode implements dev.isxander.yacl3.api.NameableEnum {
 		/** Keep the panorama selected last time. */
 		DEFAULT,
 		/** Pick another built-in panorama once per game start. */
 		RANDOM;
 
 		public String id() {
-			return this.name().toLowerCase(Locale.ROOT);
+			return this.name().toLowerCase(java.util.Locale.ROOT);
+		}
+
+		@Override
+		public net.minecraft.network.chat.Component getDisplayName() {
+			return net.minecraft.network.chat.Component.translatable("panorama-engine.option.launch." + id());
 		}
 
 		static LaunchMode parse(String raw) {
@@ -53,215 +61,219 @@ public final class PanoramaEngineConfig {
 
 	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("panorama-engine.json");
 	private static final Path LEGACY_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("panorama-switcher.json");
-
-	private static String selectedId = PanoramaPresets.DEFAULT_ID;
-	private static boolean enabled = true;
-	private static LaunchMode launchMode = LaunchMode.DEFAULT;
-	private static boolean autoSwitch;
-	private static boolean staticBackground = true;
-	private static boolean mousePanorama = true;
-	private static int intervalMinutes = DEFAULT_INTERVAL;
-	private static int blurStrength = MIN_BLUR_STRENGTH;
-	private static PanoramaBlurType blurType = PanoramaBlurType.GAUSSIAN;
+	private static final ConfigClassHandler<PanoramaConfigData> HANDLER = ConfigClassHandler.createBuilder(PanoramaConfigData.class)
+			.id(Identifier.fromNamespaceAndPath(PanoramaEngine.MOD_ID, "config"))
+			.serializer(handler -> GsonConfigSerializerBuilder.create(handler)
+					.setPath(CONFIG_PATH)
+					.build())
+			.build();
 	private static boolean loaded;
 
 	private PanoramaEngineConfig() {
 	}
 
-	public static String selectedId() {
+	private static void ensureLoaded() {
+		if (loaded) {
+			return;
+		}
+
+		synchronized (PanoramaEngineConfig.class) {
+			if (!loaded) {
+				load();
+				loaded = true;
+			}
+		}
+	}
+
+	private static PanoramaConfigData data() {
 		ensureLoaded();
-		return selectedId;
+		return HANDLER.instance();
+	}
+
+	public static String selectedId() {
+		return data().panorama;
 	}
 
 	public static void setSelectedId(String id) {
-		ensureLoaded();
-		selectedId = id;
+		data().panorama = id == null ? PanoramaPresets.DEFAULT_ID : id;
 		save();
 	}
 
 	public static boolean enabled() {
-		ensureLoaded();
-		return enabled;
+		return data().enabled;
 	}
 
 	public static void setEnabled(boolean value) {
-		ensureLoaded();
-		enabled = value;
+		data().enabled = value;
 		save();
 	}
 
 	public static LaunchMode launchMode() {
-		ensureLoaded();
-		return launchMode;
+		return LaunchMode.parse(data().launch);
 	}
 
 	public static void setLaunchMode(LaunchMode mode) {
-		ensureLoaded();
-		launchMode = mode != null ? mode : LaunchMode.DEFAULT;
+		data().launch = (mode != null ? mode : LaunchMode.DEFAULT).id();
 		save();
 	}
 
 	public static boolean autoSwitch() {
-		ensureLoaded();
-		return autoSwitch;
+		return data().autoSwitch;
 	}
 
 	public static void setAutoSwitch(boolean value) {
-		ensureLoaded();
-		autoSwitch = value;
+		data().autoSwitch = value;
 		save();
 	}
 
 	public static boolean staticBackground() {
-		ensureLoaded();
-		return staticBackground;
+		return data().staticBackground;
 	}
 
 	public static void setStaticBackground(boolean value) {
-		ensureLoaded();
-		staticBackground = value;
+		data().staticBackground = value;
 		save();
 	}
 
 	public static boolean mousePanorama() {
-		ensureLoaded();
-		return mousePanorama;
+		return data().mousePanorama;
 	}
 
 	public static void setMousePanorama(boolean value) {
-		ensureLoaded();
-		mousePanorama = value;
+		data().mousePanorama = value;
 		save();
 	}
 
 	public static int intervalMinutes() {
-		ensureLoaded();
-		return intervalMinutes;
+		return clampInterval(data().intervalMinutes);
 	}
 
 	public static void setIntervalMinutes(int minutes) {
-		ensureLoaded();
-		intervalMinutes = Math.max(MIN_INTERVAL, Math.min(MAX_INTERVAL, minutes));
+		data().intervalMinutes = clampInterval(minutes);
 		save();
 	}
 
 	public static int blurStrength() {
-		ensureLoaded();
-		return blurStrength;
+		return clampStrength(data().blurStrength);
 	}
 
 	public static void setBlurStrength(int value) {
-		ensureLoaded();
-		blurStrength = Math.max(MIN_BLUR_STRENGTH, Math.min(MAX_BLUR_STRENGTH, value));
+		data().blurStrength = clampStrength(value);
 		save();
 	}
 
 	public static PanoramaBlurType blurType() {
-		ensureLoaded();
-		return blurType;
+		return PanoramaBlurType.parse(data().blurType);
 	}
 
 	public static void setBlurType(PanoramaBlurType value) {
-		ensureLoaded();
-		blurType = value != null ? value : PanoramaBlurType.GAUSSIAN;
+		data().blurType = (value != null ? value : PanoramaBlurType.GAUSSIAN).id();
 		save();
 	}
 
-	private static void ensureLoaded() {
-		if (!loaded) {
-			load();
-		}
+	private static int clampInterval(int minutes) {
+		return Math.max(MIN_INTERVAL, Math.min(MAX_INTERVAL, minutes));
+	}
+
+	private static int clampStrength(int value) {
+		return Math.max(MIN_BLUR_STRENGTH, Math.min(MAX_BLUR_STRENGTH, value));
 	}
 
 	private static void load() {
-		loaded = true;
 		boolean legacy = false;
 		Path source = CONFIG_PATH;
 
-		if (!Files.isRegularFile(CONFIG_PATH)) {
-			if (!Files.isRegularFile(LEGACY_CONFIG_PATH)) {
-				return;
-			}
-
+		if (!Files.isRegularFile(CONFIG_PATH) && Files.isRegularFile(LEGACY_CONFIG_PATH)) {
 			source = LEGACY_CONFIG_PATH;
 			legacy = true;
 		}
 
-		boolean needsSave = false;
+		boolean needsSave = legacy;
 
+		if (legacy) {
+			readLegacySelection();
+		}
+
+		if (!legacy) {
+			try {
+				HANDLER.load();
+			} catch (RuntimeException exception) {
+				PanoramaEngine.LOGGER.warn("Could not read {}", CONFIG_PATH, exception);
+			}
+		}
+
+		PanoramaConfigData data = HANDLER.instance();
+		String raw = data.panorama;
+		String migrated = migrate(raw);
+
+		if (!java.util.Objects.equals(migrated, raw)) {
+			data.panorama = migrated;
+			needsSave = true;
+		}
+
+		int clampedInterval = clampInterval(data.intervalMinutes);
+		if (clampedInterval != data.intervalMinutes) {
+			data.intervalMinutes = clampedInterval;
+			needsSave = true;
+		}
+
+		int clampedStrength = clampStrength(data.blurStrength);
+		if (clampedStrength != data.blurStrength) {
+			data.blurStrength = clampedStrength;
+			needsSave = true;
+		}
+
+		if (needsSave) {
+			if (legacy) {
+				PanoramaEngine.LOGGER.info("Migrated panorama selection {} to {}", source, data.panorama);
+			}
+			HANDLER.save();
+		}
+	}
+
+	/** Reads the old config file's keys directly through Gson; only fields that exist are taken. */
+	private static void readLegacySelection() {
 		try {
-			JsonObject json = JsonParser.parseString(Files.readString(source)).getAsJsonObject();
+			JsonObject json = JsonParser.parseString(Files.readString(LEGACY_CONFIG_PATH)).getAsJsonObject();
+			PanoramaConfigData data = HANDLER.instance();
 
-			if (json.has("panorama")) {
-				String raw = stringValue(json, "panorama", PanoramaPresets.DEFAULT_ID);
-				String migrated = migrate(raw);
-
-				if (PanoramaPresets.byId(migrated) != null) {
-					selectedId = migrated;
-					needsSave = legacy || !migrated.equals(raw);
-				}
+			if (json.has("panorama") && json.get("panorama").isJsonPrimitive()) {
+				data.panorama = json.get("panorama").getAsString();
 			}
 
-			enabled = booleanValue(json, "enabled", enabled);
-			launchMode = LaunchMode.parse(stringValue(json, "launch", launchMode.id()));
-			autoSwitch = booleanValue(json, "autoSwitch", autoSwitch);
-			staticBackground = booleanValue(json, "staticBackground", staticBackground);
-			mousePanorama = booleanValue(json, "mousePanorama", mousePanorama);
-
-			int interval = intValue(json, "intervalMinutes", intervalMinutes);
-			intervalMinutes = Math.max(MIN_INTERVAL, Math.min(MAX_INTERVAL, interval));
-
-			blurStrength = Math.max(MIN_BLUR_STRENGTH, Math.min(MAX_BLUR_STRENGTH, intValue(json, "blurStrength", blurStrength)));
-			blurType = PanoramaBlurType.parse(stringValue(json, "blurType", blurType.id()));
-
-			if (needsSave) {
-				PanoramaEngine.LOGGER.info("Migrated panorama selection {} to {}", source, selectedId);
-				save();
+			if (json.has("enabled") && json.get("enabled").isJsonPrimitive()) {
+				data.enabled = json.get("enabled").getAsBoolean();
 			}
-		} catch (IOException | RuntimeException exception) {
-			PanoramaEngine.LOGGER.warn("Could not read {}", source, exception);
-		}
-	}
 
-	private static String stringValue(JsonObject json, String key, String fallback) {
-		JsonElement element = json.get(key);
+			if (json.has("launch") && json.get("launch").isJsonPrimitive()) {
+				data.launch = json.get("launch").getAsString();
+			}
 
-		if (element == null || !element.isJsonPrimitive()) {
-			return fallback;
-		}
+			if (json.has("autoSwitch") && json.get("autoSwitch").isJsonPrimitive()) {
+				data.autoSwitch = json.get("autoSwitch").getAsBoolean();
+			}
 
-		try {
-			return element.getAsString();
-		} catch (RuntimeException exception) {
-			return fallback;
-		}
-	}
+			if (json.has("staticBackground") && json.get("staticBackground").isJsonPrimitive()) {
+				data.staticBackground = json.get("staticBackground").getAsBoolean();
+			}
 
-	private static boolean booleanValue(JsonObject json, String key, boolean fallback) {
-		JsonElement element = json.get(key);
+			if (json.has("mousePanorama") && json.get("mousePanorama").isJsonPrimitive()) {
+				data.mousePanorama = json.get("mousePanorama").getAsBoolean();
+			}
 
-		if (element == null || !element.isJsonPrimitive()) {
-			return fallback;
-		}
+			if (json.has("intervalMinutes") && json.get("intervalMinutes").isJsonPrimitive()) {
+				data.intervalMinutes = json.get("intervalMinutes").getAsInt();
+			}
 
-		try {
-			return element.getAsBoolean();
-		} catch (RuntimeException exception) {
-			return fallback;
-		}
-	}
+			if (json.has("blurStrength") && json.get("blurStrength").isJsonPrimitive()) {
+				data.blurStrength = json.get("blurStrength").getAsInt();
+			}
 
-	private static int intValue(JsonObject json, String key, int fallback) {
-		JsonElement element = json.get(key);
-
-		if (element == null || !element.isJsonPrimitive()) {
-			return fallback;
-		}
-
-		try {
-			return element.getAsInt();
-		} catch (RuntimeException exception) {
-			return fallback;
+			if (json.has("blurType") && json.get("blurType").isJsonPrimitive()) {
+				data.blurType = json.get("blurType").getAsString();
+			}
+		} catch (RuntimeException | IOException exception) {
+			PanoramaEngine.LOGGER.warn("Could not read legacy config {}", LEGACY_CONFIG_PATH, exception);
 		}
 	}
 
@@ -319,21 +331,9 @@ public final class PanoramaEngineConfig {
 	}
 
 	private static void save() {
-		JsonObject json = new JsonObject();
-		json.addProperty("panorama", selectedId);
-		json.addProperty("enabled", enabled);
-		json.addProperty("launch", launchMode.id());
-		json.addProperty("autoSwitch", autoSwitch);
-		json.addProperty("staticBackground", staticBackground);
-		json.addProperty("mousePanorama", mousePanorama);
-		json.addProperty("intervalMinutes", intervalMinutes);
-		json.addProperty("blurStrength", blurStrength);
-		json.addProperty("blurType", blurType.id());
-
 		try {
-			Files.createDirectories(CONFIG_PATH.getParent());
-			Files.writeString(CONFIG_PATH, new GsonBuilder().setPrettyPrinting().create().toJson(json));
-		} catch (IOException exception) {
+			HANDLER.save();
+		} catch (RuntimeException exception) {
 			PanoramaEngine.LOGGER.warn("Could not write {}", CONFIG_PATH, exception);
 		}
 	}

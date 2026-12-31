@@ -426,6 +426,10 @@ public final class PanoramaManager {
 		}
 
 		if (video != null && video.drawFullscreen(graphics)) {
+			// The picture/video is a GUI element, so end this stratum before the screen's
+			// vanilla blur marker is recorded. That keeps the background layer inside the
+			// blurred range (BEFORE_BLUR) while the menu overlay and widgets stay sharp.
+			graphics.nextStratum();
 			return true;
 		}
 
@@ -435,7 +439,13 @@ public final class PanoramaManager {
 			return false;
 		}
 
-		return drawCover(graphics, texture.resourceId(), texture.width(), texture.height());
+		boolean drawn = drawCover(graphics, texture.resourceId(), texture.width(), texture.height());
+
+		if (drawn) {
+			graphics.nextStratum();
+		}
+
+		return drawn;
 	}
 
 	private static boolean drawCover(GuiGraphicsExtractor graphics, Identifier id, int imageWidth, int imageHeight) {
