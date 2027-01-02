@@ -1,22 +1,44 @@
 package panorama.engine.client;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.texture.CubeMapTexture;
-import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Loads the selected panorama into the slot the title screen renders from. */
+/**
+ * Loads the selected panorama into the slot the title screen renders from.
+ *
+ * <p>On 1.21.1 the title screen samples six separate textures named
+ * {@code textures/gui/title/background/panorama_0.png .. panorama_5.png} and has no
+ * reloadable cube-map object. Every cube source (vanilla pack, folder, ZIP, resource pack or
+ * a built-in texture key) therefore decodes its six faces through
+ * {@link FaceCubeMapTexture} into plain {@link DynamicTexture}s that are registered under
+ * those six ids. {@link #ensureFacesApplied()} re-checks the registered textures so a
+ * preload or resource reload cannot silently put the vanilla cube back.</p>
+ */
 public final class PanoramaManager {
 	private static final Logger LOGGER = LoggerFactory.getLogger("panorama-engine");
+	private static final int FACE_COUNT = PanoramaLibrary.FACE_COUNT;
+	private static final ResourceLocation VANILLA_TEXTURE = PanoramaPresets.VANILLA_TEXTURE;
 	private static boolean launchResolved;
+	/** The six dynamic textures currently registered under the vanilla face ids. */
+	private static volatile List<DynamicTexture> activeFaces = List.of();
+	/** Cache key of the cube source those six textures were built from; null when none. */
+	private static volatile String activeFaceKey;
+	/** Cache key of the last cube source that failed to apply; not retried until asked to. */
+	private static volatile String failedFaceKey;
 	private static volatile StaticPanoramaTexture activeStatic;
 	private static volatile WaterMediaVideo activeVideo;
 	private static volatile WaterMediaVideo pendingVideo;
@@ -62,6 +84,213 @@ public final class PanoramaManager {
 		}
 	}
 
+	/** The vanilla face id for @param index (0..5), the ids the title-screen cube samples. */
+	private static ResourceLocation faceId(int index) {
+		return VANILLA_TEXTURE.withSuffix("_" + index + ".png");
+	}
+
+	/** The effect settings a face set was baked with; part of every cube cache key. */
+	private static String effectKey() {
+		int strength = PanoramaEngineConfig.blurStrength();
+		return strength + "/" + (strength > 0 ? PanoramaEngineConfig.blurType().id() : "-");
+	}
+
+	/**
+	 * Identifies the cube source for a preset. Two presets with the same key produce the same
+	 * six faces, so the already registered textures can be kept. The optional blur/pixelation
+	 * is baked into the faces, so a change of the effect settings produces a new key.
+	 */
+	private static String faceKey(PanoramaPreset preset) {
+		if (preset == null || preset.isStatic() || preset.isVideo()) {
+			return "vanilla";
+		}
+
+		if (preset.isCustom()) {
+			return "archive|" + preset.archive() + "|" + effectKey();
+		}
+
+		if (preset.isFolder()) {
+			return "folder|" + preset.directory() + "|" + effectKey();
+		}
+
+		if (preset.isResourcePack()) {
+			return "pack|" + preset.packId() + "|" + effectKey();
+		}
+
+		if (VANILLA_TEXTURE.equals(preset.texture())) {
+			return "vanilla|" + effectKey();
+		}
+
+		return "resource|" + preset.texture() + "|" + effectKey();
+	}
+
+	/**
+	 * Builds the cube source for a preset: the built-in pack for the current release, a ZIP,
+	 * a folder, a resource pack or an ordinary resource location. Still images and videos
+	 * always leave the plain vanilla cube behind them.
+	 */
+	private static FaceCubeMapTexture facesProvider(PanoramaPreset preset) {
+		if (preset == null || preset.isStatic() || preset.isVideo()) {
+			return VanillaPackCubeMapTexture.plain(VANILLA_TEXTURE);
+		}
+
+		if (preset.isCustom()) {
+			return new ZipCubeMapTexture(VANILLA_TEXTURE, preset.archive());
+		}
+
+		if (preset.isFolder()) {
+			return new FolderCubeMapTexture(VANILLA_TEXTURE, preset.directory());
+		}
+
+		if (preset.isResourcePack()) {
+			return new PackCubeMapTexture(VANILLA_TEXTURE, preset.packId());
+		}
+
+		if (VANILLA_TEXTURE.equals(preset.texture())) {
+			// The current release is read from the built-in pack, so resource packs cannot replace it.
+			return new VanillaPackCubeMapTexture(VANILLA_TEXTURE);
+		}
+
+		return new ResourceManagerCubeMapTexture(VANILLA_TEXTURE, preset.texture());
+	}
+
+	/**
+	 * Replaces the six textures registered under the vanilla face ids. All faces are decoded
+	 * and uploaded before any registration happens, so a bad source never disturbs the cube
+	 * that is currently visible. The texture manager closes the textures it replaces.
+	 */
+	private static void applyFaces(String key, FaceCubeMapTexture provider) {
+		Minecraft minecraft = Minecraft.getInstance();
+
+		if (minecraft == null || minecraft.getTextureManager() == null) {
+			throw new IllegalStateException("The texture manager is not available yet");
+		}
+
+		TextureManager textureManager = minecraft.getTextureManager();
+
+		// Already applied: the same six face textures are still registered.
+		if (key.equals(activeFaceKey) && activeFaces.size() == FACE_COUNT && facesStillRegistered(textureManager, activeFaces)) {
+			failedFaceKey = null;
+			return;
+		}
+
+		ResourceManager resourceManager = minecraft.getResourceManager();
+		List<NativeImage> images;
+
+		try {
+			images = provider.decodeFaces(resourceManager);
+		} catch (IOException exception) {
+			throw new RuntimeException("Cannot decode the panorama cube faces from " + provider.sourceDescription(), exception);
+		}
+
+		List<DynamicTexture> created = new ArrayList<>(FACE_COUNT);
+		int registered = 0;
+
+		try {
+			for (NativeImage image : images) {
+				// DynamicTexture owns its NativeImage from now on.
+				created.add(new DynamicTexture(image));
+			}
+
+			for (DynamicTexture texture : created) {
+				textureManager.register(faceId(registered), texture);
+				registered++;
+			}
+		} catch (RuntimeException | Error failure) {
+			// Images not yet adopted by a texture are still ours to close.
+			for (int index = created.size(); index < images.size(); index++) {
+				try {
+					images.get(index).close();
+				} catch (RuntimeException ignored) {
+				}
+			}
+
+			// Unregistered textures are closed directly; registered ones are removed from
+			// the texture manager so it also closes and releases their GL texture.
+			for (int index = created.size() - 1; index >= 0; index--) {
+				try {
+					if (index < registered) {
+						textureManager.release(faceId(index));
+					} else {
+						created.get(index).close();
+					}
+				} catch (RuntimeException ignored) {
+				}
+			}
+
+			throw failure;
+		}
+
+		activeFaces = List.copyOf(created);
+		activeFaceKey = key;
+		failedFaceKey = null;
+	}
+
+	/**
+	 * Makes sure the configured cube source is the one registered under the six vanilla face
+	 * ids. Called at the start of every panorama draw; it is a cheap identity check once the
+	 * right textures are in place, and it does nothing for still images and videos.
+	 */
+	public static void ensureFacesApplied() {
+		Minecraft minecraft = Minecraft.getInstance();
+
+		if (minecraft == null || minecraft.getTextureManager() == null || minecraft.getResourceManager() == null) {
+			return;
+		}
+
+		PanoramaPreset preset = null;
+		String key;
+
+		if (PanoramaEngineConfig.enabled()) {
+			try {
+				preset = selected();
+			} catch (RuntimeException exception) {
+				LOGGER.warn("Could not resolve the selected panorama", exception);
+				return;
+			}
+
+			if (preset.isStatic() || preset.isVideo()) {
+				// Those presets apply the vanilla cube behind themselves when they are activated.
+				return;
+			}
+
+			key = faceKey(preset);
+		} else {
+			// The feature was switched off: put the built-in cube back.
+			key = "vanilla";
+		}
+
+		TextureManager textureManager = minecraft.getTextureManager();
+		List<DynamicTexture> faces = activeFaces;
+
+		if (key.equals(activeFaceKey) && faces.size() == FACE_COUNT && facesStillRegistered(textureManager, faces)) {
+			return;
+		}
+
+		if (key.equals(failedFaceKey)) {
+			return;
+		}
+
+		try {
+			applyFaces(key, preset != null ? facesProvider(preset) : VanillaPackCubeMapTexture.plain(VANILLA_TEXTURE));
+		} catch (RuntimeException | LinkageError exception) {
+			// Do not retry (and log) on every frame; an explicit re-apply clears this marker.
+			failedFaceKey = key;
+			LOGGER.warn("Cannot apply the panorama cube faces for {}; keeping the normal background",
+					preset != null ? preset.id() : "the vanilla cube", exception);
+		}
+	}
+
+	private static boolean facesStillRegistered(TextureManager textureManager, List<DynamicTexture> faces) {
+		for (int index = 0; index < FACE_COUNT; index++) {
+			if (textureManager.getTexture(faceId(index), null) != faces.get(index)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	/** Registers the still image or video selected at launch, after the initial resource reload. */
 	public static void applyOnStartup(TextureManager textureManager) {
 		if (!PanoramaEngineConfig.enabled()) {
@@ -69,10 +298,7 @@ public final class PanoramaManager {
 		}
 
 		PanoramaPreset preset = selected();
-
-		if (!preset.isStatic() && !preset.isVideo()) {
-			return;
-		}
+		failedFaceKey = null;
 
 		try {
 			if (preset.isVideo()) {
@@ -89,8 +315,10 @@ public final class PanoramaManager {
 				if (result == SelectionResult.FAILED) {
 					LOGGER.error("Cannot start the panorama video {}", preset.id());
 				}
-			} else {
+			} else if (preset.isStatic()) {
 				applyStatic(textureManager, preset);
+			} else {
+				applyFaces(faceKey(preset), facesProvider(preset));
 			}
 		} catch (RuntimeException exception) {
 			LOGGER.error("Cannot load the panorama {} at startup", preset.id(), exception);
@@ -98,11 +326,13 @@ public final class PanoramaManager {
 	}
 
 	/**
-	 * Replaces the texture registered under the vanilla panorama id. CubeMap queries the
-	 * texture manager every frame, so this takes effect immediately, including on the title
-	 * screen. A still image is registered under its own id and drawn over the title screen.
+	 * Applies the current configuration. Cube presets register six face textures under the
+	 * vanilla face ids; a still image is registered under its own id and drawn over the title
+	 * screen. A video becomes pending until its first frame is ready.
 	 */
 	public static void applyTo(TextureManager textureManager) {
+		failedFaceKey = null;
+
 		if (!PanoramaEngineConfig.enabled()) {
 			restoreVanillaSlot(textureManager);
 			releaseStatic(textureManager);
@@ -124,31 +354,7 @@ public final class PanoramaManager {
 			return;
 		}
 
-		if (preset.isCustom()) {
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new ZipCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE, preset.archive()));
-			releaseStatic(textureManager);
-			return;
-		}
-
-		if (preset.isFolder()) {
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new FolderCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE, preset.directory()));
-			releaseStatic(textureManager);
-			return;
-		}
-
-		if (preset.isResourcePack()) {
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new PackCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE, preset.packId()));
-			releaseStatic(textureManager);
-			return;
-		}
-
-		if (PanoramaPresets.VANILLA_TEXTURE.equals(preset.texture())) {
-			// The current release is read from the built-in pack, so resource packs cannot replace it.
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new VanillaPackCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE));
-		} else {
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new CubeMapTexture(preset.texture()));
-		}
-
+		applyFaces(faceKey(preset), facesProvider(preset));
 		releaseStatic(textureManager);
 	}
 
@@ -183,16 +389,32 @@ public final class PanoramaManager {
 			return;
 		}
 
-		applyTo(minecraft.getTextureManager());
+		try {
+			applyTo(minecraft.getTextureManager());
+		} catch (RuntimeException exception) {
+			logLoadFailure(preset, exception);
+		}
 	}
 
-		private static void applyStatic(TextureManager textureManager, PanoramaPreset preset) {
-		// Clear any previously registered cube map so a failed still image falls back to vanilla.
-		textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new CubeMapTexture(PanoramaPresets.VANILLA_TEXTURE));
-		StaticPanoramaTexture texture = preset.image() != null
-				? new StaticPanoramaTexture(preset.texture(), preset.image())
-				: new StaticPanoramaTexture(preset.texture(), preset.packId());
-		textureManager.registerAndLoad(preset.texture(), texture);
+	private static void applyStatic(TextureManager textureManager, PanoramaPreset preset) {
+		// Clear any previously registered cube faces so a failed still image falls back to vanilla.
+		try {
+			applyFaces("vanilla", VanillaPackCubeMapTexture.plain(VANILLA_TEXTURE));
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Could not restore the vanilla cube faces behind the still panorama", exception);
+		}
+
+		StaticPanoramaTexture texture;
+
+		try {
+			texture = preset.image() != null
+					? StaticPanoramaTexture.load(preset.texture(), preset.image())
+					: StaticPanoramaTexture.load(preset.texture(), preset.packId());
+		} catch (IOException exception) {
+			throw new RuntimeException("Cannot load still panorama " + preset.id(), exception);
+		}
+
+		textureManager.register(preset.texture(), texture);
 
 		StaticPanoramaTexture previous = activeStatic;
 		activeStatic = texture;
@@ -206,7 +428,7 @@ public final class PanoramaManager {
 		StaticPanoramaTexture current = activeStatic;
 		activeStatic = null;
 
-		if (current != null) {
+		if (current != null && textureManager != null) {
 			textureManager.release(current.resourceId());
 		}
 	}
@@ -307,9 +529,9 @@ public final class PanoramaManager {
 
 	private static void registerVanillaPlaceholder(TextureManager textureManager) {
 		try {
-			textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new CubeMapTexture(PanoramaPresets.VANILLA_TEXTURE));
+			applyFaces("vanilla", VanillaPackCubeMapTexture.plain(VANILLA_TEXTURE));
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not clear the cube map behind the video panorama", exception);
+			LOGGER.warn("Could not clear the cube faces behind the video panorama", exception);
 		}
 	}
 
@@ -392,17 +614,20 @@ public final class PanoramaManager {
 	/** Releases WATERMeDIA playback resources when the client stops. */
 	public static void releaseAll() {
 		releaseVideo(null);
+		activeFaces = List.of();
+		activeFaceKey = null;
+		failedFaceKey = null;
+		activeStatic = null;
 	}
 
 	private static void restoreVanillaSlot(TextureManager textureManager) {
-		textureManager.registerAndLoad(PanoramaPresets.VANILLA_TEXTURE, new CubeMapTexture(PanoramaPresets.VANILLA_TEXTURE));
+		try {
+			applyFaces("vanilla", VanillaPackCubeMapTexture.plain(VANILLA_TEXTURE));
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Could not restore the vanilla cube faces", exception);
+		}
 	}
 
-	/**
-	 * Draws the active video, or failing that the active still image, as a cover-fit
-	 * background. Returns false when no usable background is active, so the caller can keep
-	 * the vanilla background.
-	 */
 	/** True while the selected background is the six-face cube, not a still image or video. */
 	public static boolean isShowingCubeMap() {
 		return PanoramaEngineConfig.enabled() && !selected().isStatic() && !selected().isVideo()
@@ -414,11 +639,17 @@ public final class PanoramaManager {
 		refreshPicker();
 	}
 
+	/**
+	 * Draws the active video, or failing that the active still image, as a cover-fit
+	 * background. Returns false when no usable background is active, so the caller can keep
+	 * the vanilla background.
+	 */
 	public static boolean renderFullscreenBackground(GuiGraphics graphics) {
 		// Always pump the shared GL task queue, including while a video is pending or the
 		// fullscreen background option is off; WATERMeDIA needs it to upload new frames.
 		// Keep this call on the optional-free pump so no-WATERMeDIA launches never load it.
 		VideoRenderPump.drainShared(exception -> LOGGER.error("WATERMeDIA OpenGL task failed", exception));
+		ensureFacesApplied();
 		WaterMediaVideo video = activeVideo;
 
 		if (!PanoramaEngineConfig.enabled() || !PanoramaEngineConfig.staticBackground()) {
@@ -426,10 +657,6 @@ public final class PanoramaManager {
 		}
 
 		if (video != null && video.drawFullscreen(graphics)) {
-			// The picture/video is a GUI element, so end this stratum before the screen's
-			// vanilla blur marker is recorded. That keeps the background layer inside the
-			// blurred range (BEFORE_BLUR) while the menu overlay and widgets stay sharp.
-			graphics.nextStratum();
 			return true;
 		}
 
@@ -439,16 +666,10 @@ public final class PanoramaManager {
 			return false;
 		}
 
-		boolean drawn = drawCover(graphics, texture.resourceId(), texture.width(), texture.height());
-
-		if (drawn) {
-			graphics.nextStratum();
-		}
-
-		return drawn;
+		return drawCover(graphics, texture.resourceId(), texture.width(), texture.height());
 	}
 
-	private static boolean drawCover(GuiGraphics graphics, Identifier id, int imageWidth, int imageHeight) {
+	private static boolean drawCover(GuiGraphics graphics, ResourceLocation id, int imageWidth, int imageHeight) {
 		int screenWidth = graphics.guiWidth();
 		int screenHeight = graphics.guiHeight();
 
@@ -461,7 +682,8 @@ public final class PanoramaManager {
 		int drawHeight = Math.max(1, Math.round(imageHeight * scale));
 		int x = (screenWidth - drawWidth) / 2;
 		int y = (screenHeight - drawHeight) / 2;
-		graphics.blit(id, x, y, x + drawWidth, y + drawHeight, 0.0F, 1.0F, 0.0F, 1.0F);
+		// id, x, y, width, height, u, v, uWidth, vHeight, textureWidth, textureHeight.
+		graphics.blit(id, x, y, drawWidth, drawHeight, 0.0F, 0.0F, imageWidth, imageHeight, imageWidth, imageHeight);
 		return true;
 	}
 
@@ -583,10 +805,18 @@ public final class PanoramaManager {
 		LOGGER.error("Cannot load panorama {}", preset.id(), throwable);
 	}
 
+	private static void closeAll(List<NativeImage> faces) {
+		for (NativeImage face : faces) {
+			try {
+				face.close();
+			} catch (RuntimeException ignored) {
+			}
+		}
+	}
+
 	private static boolean hasValidArchive(PanoramaPreset preset) {
 		try {
-			TextureContents contents = new ZipCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE, preset.archive()).loadContents(Minecraft.getInstance().getResourceManager());
-			contents.close();
+			closeAll(new ZipCubeMapTexture(VANILLA_TEXTURE, preset.archive()).decodeFaces(Minecraft.getInstance().getResourceManager()));
 			return true;
 		} catch (IOException | RuntimeException exception) {
 			LOGGER.error("Panorama archive {} is not usable", preset.archive(), exception);
@@ -596,8 +826,7 @@ public final class PanoramaManager {
 
 	private static boolean hasValidFolder(PanoramaPreset preset) {
 		try {
-			TextureContents contents = new FolderCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE, preset.directory()).loadContents(Minecraft.getInstance().getResourceManager());
-			contents.close();
+			closeAll(new FolderCubeMapTexture(VANILLA_TEXTURE, preset.directory()).decodeFaces(Minecraft.getInstance().getResourceManager()));
 			return true;
 		} catch (IOException | RuntimeException exception) {
 			LOGGER.error("Panorama folder {} is not usable", preset.directory(), exception);
@@ -608,10 +837,9 @@ public final class PanoramaManager {
 	private static boolean hasValidImage(PanoramaPreset preset) {
 		try {
 			StaticPanoramaTexture texture = preset.image() != null
-					? new StaticPanoramaTexture(PanoramaPresets.VANILLA_TEXTURE, preset.image())
-					: new StaticPanoramaTexture(PanoramaPresets.VANILLA_TEXTURE, preset.packId());
-			TextureContents contents = texture.loadContents(Minecraft.getInstance().getResourceManager());
-			contents.close();
+					? StaticPanoramaTexture.load(VANILLA_TEXTURE, preset.image())
+					: StaticPanoramaTexture.load(VANILLA_TEXTURE, preset.packId());
+			texture.close();
 			return true;
 		} catch (IOException | RuntimeException exception) {
 			LOGGER.error("Still panorama {} is not usable", preset.id(), exception);
@@ -621,8 +849,7 @@ public final class PanoramaManager {
 
 	private static boolean hasValidPack(PanoramaPreset preset) {
 		try {
-			TextureContents contents = new PackCubeMapTexture(PanoramaPresets.VANILLA_TEXTURE, preset.packId()).loadContents(Minecraft.getInstance().getResourceManager());
-			contents.close();
+			closeAll(new PackCubeMapTexture(VANILLA_TEXTURE, preset.packId()).decodeFaces(Minecraft.getInstance().getResourceManager()));
 			return true;
 		} catch (IOException | RuntimeException exception) {
 			LOGGER.error("Resource pack {} does not provide a usable panorama", preset.packId(), exception);

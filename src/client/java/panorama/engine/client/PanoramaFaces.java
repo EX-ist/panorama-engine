@@ -5,24 +5,19 @@ import java.util.List;
 
 import com.mojang.blaze3d.platform.NativeImage;
 
-import net.minecraft.client.renderer.texture.MipmapStrategy;
-import net.minecraft.client.renderer.texture.TextureContents;
-import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
-
 /**
- * Stacks six square faces into the 6x-high cube-map image vanilla expects. Shared by the
- * folder and the archive based texture classes so the row order only lives in one place.
+ * Validates the six decoded faces of a cube map before they are turned into textures. On
+ * 1.21.1 the cube map is no longer a stacked 6x-high texture: vanilla's {@code CubeMap}
+ * samples six separate {@code panorama_0..5.png} textures, so the faces stay separate and
+ * are registered one by one as {@code DynamicTexture}s.
  */
 final class PanoramaFaces {
-	/** Texture row order used by vanilla CubeMapTexture: row k is face SUFFIX order k. */
-	private static final int[] FACE_ORDER = { 1, 3, 5, 4, 0, 2 };
-
 	private PanoramaFaces() {
 	}
 
-	static TextureContents stack(List<NativeImage> faces, String source) throws IOException {
-		if (faces.size() != FACE_ORDER.length) {
-			throw new IOException(source + " must provide exactly " + FACE_ORDER.length + " faces, found " + faces.size());
+	static void validate(List<NativeImage> faces, String source) throws IOException {
+		if (faces.size() != PanoramaLibrary.FACE_COUNT) {
+			throw new IOException(source + " must provide exactly " + PanoramaLibrary.FACE_COUNT + " faces, found " + faces.size());
 		}
 
 		int size = faces.get(0).getWidth();
@@ -36,27 +31,6 @@ final class PanoramaFaces {
 
 			if (face.getWidth() != size) {
 				throw new IOException("Face " + index + " in " + source + " is " + face.getWidth() + " wide, the first face is " + size);
-			}
-		}
-
-		NativeImage combined = new NativeImage(size, size * FACE_ORDER.length, false);
-		boolean success = false;
-
-		try {
-			for (NativeImage face : faces) {
-				PanoramaEffects.apply(face);
-			}
-
-			for (int row = 0; row < FACE_ORDER.length; row++) {
-				faces.get(FACE_ORDER[row]).copyRect(combined, 0, 0, 0, row * size, size, size, false, true);
-			}
-
-			TextureContents contents = new TextureContents(combined, new TextureMetadataSection(true, false, MipmapStrategy.MEAN, 0.0F));
-			success = true;
-			return contents;
-		} finally {
-			if (!success) {
-				combined.close();
 			}
 		}
 	}

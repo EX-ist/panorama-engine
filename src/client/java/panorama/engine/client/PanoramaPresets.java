@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 /** Public entry point for the panorama presets discovered from the mod, files, and packs. */
 public final class PanoramaPresets {
@@ -18,7 +18,7 @@ public final class PanoramaPresets {
 	public static final String LEGACY_ID = "vanilla";
 
 	/** The texture slot the vanilla title screen renders. */
-	public static final Identifier VANILLA_TEXTURE = Identifier.withDefaultNamespace("textures/gui/title/background/panorama");
+	public static final ResourceLocation VANILLA_TEXTURE = ResourceLocation.withDefaultNamespace("textures/gui/title/background/panorama");
 
 	private PanoramaPresets() {
 	}

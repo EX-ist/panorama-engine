@@ -1,6 +1,7 @@
 package panorama.engine.client.mixin;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -10,20 +11,26 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import panorama.engine.client.PanoramaSelectScreen;
+import panorama.engine.client.PanoramaManager;
 import panorama.engine.client.PanoramaTitleButton;
 
 /**
- * Adds the small panorama button right of the vanilla Accessibility button on 1.21.11
- * (matching the historical layout of this branch), falling back to the left of Options when
- * the Accessibility button cannot be found.
+ * Adds the small panorama button right of the vanilla Accessibility button (matching the
+ * historical layout of this branch), falling back to the left of Options when the
+ * Accessibility button cannot be found. Also draws the still image or video panorama in
+ * place of the vanilla cube map while the title screen fades in.
  */
 @Mixin(TitleScreen.class)
 public class TitleScreenMixin {
+	@Shadow
+	private float panoramaFade;
+
 	@Inject(method = "init", at = @At("TAIL"))
 	private void panoramaEngine$addPanoramaButton(CallbackInfo info) {
 		Screen screen = (Screen) (Object) this;
@@ -63,5 +70,24 @@ public class TitleScreenMixin {
 		}
 
 		((ScreenAccess) screen).panoramaEngine$addRenderableWidget(button);
+	}
+
+	@Inject(method = "renderPanorama", at = @At("HEAD"), cancellable = true)
+	private void panoramaEngine$renderFullscreenBackground(GuiGraphics graphics, float partialTick, CallbackInfo info) {
+		float fade = this.panoramaFade;
+
+		if (fade < 1.0F) {
+			graphics.setColor(1.0F, 1.0F, 1.0F, fade);
+		}
+
+		boolean drawn = PanoramaManager.renderFullscreenBackground(graphics);
+
+		if (fade < 1.0F) {
+			graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+		}
+
+		if (drawn) {
+			info.cancel();
+		}
 	}
 }

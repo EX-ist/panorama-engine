@@ -8,7 +8,7 @@ import java.util.List;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.resources.IoSupplier;
@@ -48,7 +48,7 @@ final class VanillaPanorama {
 	}
 
 	static NativeImage readFace(ResourceManager fallback, int index) throws IOException {
-		Identifier id = PanoramaPresets.VANILLA_TEXTURE.withSuffix("_" + index + ".png");
+		ResourceLocation id = PanoramaPresets.VANILLA_TEXTURE.withSuffix("_" + index + ".png");
 		NativeImage fromVanilla = readFromVanillaPack(id);
 
 		if (fromVanilla != null) {
@@ -71,7 +71,7 @@ final class VanillaPanorama {
 		}
 	}
 
-	private static NativeImage readFromVanillaPack(Identifier id) {
+	private static NativeImage readFromVanillaPack(ResourceLocation id) {
 		Minecraft minecraft = Minecraft.getInstance();
 
 		if (minecraft == null) {

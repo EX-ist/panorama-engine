@@ -19,20 +19,24 @@ import panorama.engine.client.PanoramaRotator;
  */
 @Mixin(Screen.class)
 public abstract class ScreenPanoramaMixin {
-	@Inject(method = "renderWithTooltipAndSubtitles", at = @At("HEAD"))
+	@Inject(method = "renderWithTooltip", at = @At("HEAD"))
 	private void panoramaEngine$beginFrame(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, CallbackInfo info) {
 		PanoramaMouseControl.beginFrame((Screen) (Object) this);
 		// A frame is a second timer heartbeat, independent of the 20 Hz client tick.
 		PanoramaRotator.observeRenderedScreen((Screen) (Object) this);
 	}
 
-	@Inject(method = "renderWithTooltipAndSubtitles", at = @At("RETURN"))
+	@Inject(method = "renderWithTooltip", at = @At("RETURN"))
 	private void panoramaEngine$finishFrame(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, CallbackInfo info) {
 		PanoramaMouseControl.finishFrame((Screen) (Object) this);
 	}
 
 	@Inject(method = "renderPanorama", at = @At("HEAD"), cancellable = true)
 	private void panoramaEngine$renderFullscreenBackground(GuiGraphics graphics, float partialTick, CallbackInfo info) {
+		// renderFullscreenBackground first makes sure the configured cube faces (or the restored
+		// vanilla faces) are the ones registered, because the title screen preloads the six
+		// vanilla face textures asynchronously. When a still image or video is drawn over the
+		// cube, the vanilla PANORAMA.render call is cancelled.
 		if (PanoramaManager.renderFullscreenBackground(graphics)) {
 			info.cancel();
 		}

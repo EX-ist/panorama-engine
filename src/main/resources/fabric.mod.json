@@ -31,14 +31,14 @@
 		}
 	],
 	"depends": {
-		"fabricloader": ">=0.20.1",
-		"minecraft": "~1.21.11",
+		"fabricloader": ">=0.16.14",
+		"minecraft": "~1.21.1",
 		"java": ">=21",
 		"fabric-api": "*",
 		"yet_another_config_lib_v3": ">=3.8.1"
 	},
 	"recommends": {
-		"modmenu": ">=17.0.1"
+		"modmenu": ">=11.0.5"
 	},
 	"suggests": {
 		"watermedia": ">=3.0.4 <3.1",

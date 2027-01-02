@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
@@ -139,9 +139,9 @@ public final class ResourcePackPanoramas {
 		}
 	}
 
-	static Identifier findFace(PackAccess access, int face) {
+	static ResourceLocation findFace(PackAccess access, int face) {
 		for (String extension : IMAGE_EXTENSIONS) {
-			Identifier id = Identifier.withDefaultNamespace(BACKGROUND + "panorama_" + face + extension);
+			ResourceLocation id = ResourceLocation.withDefaultNamespace(BACKGROUND + "panorama_" + face + extension);
 
 			if (access.has(id)) {
 				return id;
@@ -151,10 +151,10 @@ public final class ResourcePackPanoramas {
 		return null;
 	}
 
-	static Identifier findStatic(PackAccess access) {
+	static ResourceLocation findStatic(PackAccess access) {
 		for (String name : STILL_NAMES) {
 			for (String extension : IMAGE_EXTENSIONS) {
-				Identifier id = Identifier.withDefaultNamespace(BACKGROUND + name + extension);
+				ResourceLocation id = ResourceLocation.withDefaultNamespace(BACKGROUND + name + extension);
 
 				if (access.has(id)) {
 					return id;
@@ -171,7 +171,7 @@ public final class ResourcePackPanoramas {
 		PackAccess access = openAccess(packId);
 
 		try {
-			Identifier id = findFace(access, face);
+			ResourceLocation id = findFace(access, face);
 
 			if (id == null) {
 				throw new IOException("The resource pack " + packId + " has no panorama face " + face);
@@ -189,7 +189,7 @@ public final class ResourcePackPanoramas {
 		PackAccess access = openAccess(packId);
 
 		try {
-			Identifier id = findStatic(access);
+			ResourceLocation id = findStatic(access);
 
 			if (id == null) {
 				throw new IOException("The resource pack " + packId + " has no still panorama image");
@@ -212,7 +212,7 @@ public final class ResourcePackPanoramas {
 		return true;
 	}
 
-	private static InputStream keepAccess(PackAccess access, Identifier id) throws IOException {
+	private static InputStream keepAccess(PackAccess access, ResourceLocation id) throws IOException {
 		InputStream stream = access.open(id);
 
 		return new FilterInputStream(stream) {
@@ -227,7 +227,7 @@ public final class ResourcePackPanoramas {
 		};
 	}
 
-	private static Identifier texture(String prefix, String key) {
+	private static ResourceLocation texture(String prefix, String key) {
 		String hash = Integer.toHexString(key.hashCode());
 		return PanoramaEngine.id("textures/imported/" + prefix + "_" + PanoramaLibrary.safeToken(key) + "_" + hash);
 	}
@@ -244,7 +244,7 @@ public final class ResourcePackPanoramas {
 			this.resources = resources;
 		}
 
-		boolean has(Identifier id) {
+		boolean has(ResourceLocation id) {
 			for (PackResources resource : this.resources) {
 				try {
 					if (resource.getResource(PackType.CLIENT_RESOURCES, id) != null) {
@@ -258,7 +258,7 @@ public final class ResourcePackPanoramas {
 			return false;
 		}
 
-		InputStream open(Identifier id) throws IOException {
+		InputStream open(ResourceLocation id) throws IOException {
 			IOException failure = null;
 
 			for (PackResources resource : this.resources) {

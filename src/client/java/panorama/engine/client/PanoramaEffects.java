@@ -4,9 +4,13 @@ import com.mojang.blaze3d.platform.NativeImage;
 
 /**
  * Bakes the optional background effect into an RGBA texture in place. The effect runs on
- * ARGB pixels returned by {@link NativeImage#getPixels()} and is written back with
- * {@link NativeImage#setPixel(int, int, int)}, so the image keeps its size and format. A
- * strength of zero leaves the image untouched. Videos are not processed here.
+ * the raw pixels returned by {@link NativeImage#getPixelsRGBA()} and is written back with
+ * {@link NativeImage#setPixelRGBA(int, int, int)}, so the image keeps its size and format.
+ * A strength of zero leaves the image untouched. Videos are not processed here.
+ *
+ * <p>The raw int layout of a NativeImage is ABGR on little-endian hosts: alpha in the
+ * highest byte, then blue, green and red in the lowest byte. The helpers below read and
+ * pack that layout explicitly, so channels are never swapped.</p>
  */
 public final class PanoramaEffects {
 	/** Radius at full strength for a 512 pixel face; smaller images scale this down. */
@@ -30,7 +34,7 @@ public final class PanoramaEffects {
 			return;
 		}
 
-		int[] pixels = image.getPixels();
+		int[] pixels = image.getPixelsRGBA();
 		int[] result = PanoramaEngineConfig.blurType() == PanoramaBlurType.PIXELATE
 				? pixelate(pixels, width, height, strength)
 				: gaussian(pixels, width, height, strength);
@@ -38,7 +42,7 @@ public final class PanoramaEffects {
 		for (int y = 0; y < height; y++) {
 			int row = y * width;
 			for (int x = 0; x < width; x++) {
-				image.setPixel(x, y, result[row + x]);
+				image.setPixelRGBA(x, y, result[row + x]);
 			}
 		}
 	}
@@ -150,20 +154,20 @@ public final class PanoramaEffects {
 		return result;
 	}
 
-	private static int alpha(int argb) {
-		return (argb >>> 24) & 0xFF;
+	private static int alpha(int abgr) {
+		return (abgr >>> 24) & 0xFF;
 	}
 
-	private static int red(int argb) {
-		return (argb >>> 16) & 0xFF;
+	private static int red(int abgr) {
+		return abgr & 0xFF;
 	}
 
-	private static int green(int argb) {
-		return (argb >>> 8) & 0xFF;
+	private static int green(int abgr) {
+		return (abgr >>> 8) & 0xFF;
 	}
 
-	private static int blue(int argb) {
-		return argb & 0xFF;
+	private static int blue(int abgr) {
+		return (abgr >>> 16) & 0xFF;
 	}
 
 	private static int pack(float alpha, float red, float green, float blue) {
@@ -171,7 +175,7 @@ public final class PanoramaEffects {
 		int r = (int) Math.min(255.0F, Math.max(0.0F, Math.round(red)));
 		int g = (int) Math.min(255.0F, Math.max(0.0F, Math.round(green)));
 		int b = (int) Math.min(255.0F, Math.max(0.0F, Math.round(blue)));
-		return (a << 24) | (r << 16) | (g << 8) | b;
+		return (a << 24) | (b << 16) | (g << 8) | r;
 	}
 
 	private static int pack(long alpha, long red, long green, long blue) {
@@ -179,7 +183,7 @@ public final class PanoramaEffects {
 		int r = (int) Math.min(255L, Math.max(0L, red));
 		int g = (int) Math.min(255L, Math.max(0L, green));
 		int b = (int) Math.min(255L, Math.max(0L, blue));
-		return (a << 24) | (r << 16) | (g << 8) | b;
+		return (a << 24) | (b << 16) | (g << 8) | r;
 	}
 
 	private static int clamp(int value, int min, int max) {

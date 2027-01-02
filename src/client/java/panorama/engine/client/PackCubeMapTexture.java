@@ -5,7 +5,7 @@ import java.io.InputStream;
 
 import com.mojang.blaze3d.platform.NativeImage;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
@@ -15,7 +15,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 public final class PackCubeMapTexture extends FaceCubeMapTexture {
 	private final String packId;
 
-	public PackCubeMapTexture(Identifier id, String packId) {
+	public PackCubeMapTexture(ResourceLocation id, String packId) {
 		super(id);
 		this.packId = packId;
 	}
@@ -23,7 +23,7 @@ public final class PackCubeMapTexture extends FaceCubeMapTexture {
 	@Override
 	protected NativeImage readFace(ResourceManager resourceManager, int index) throws IOException {
 		try (ResourcePackPanoramas.PackAccess access = ResourcePackPanoramas.openAccess(this.packId)) {
-			Identifier id = ResourcePackPanoramas.findFace(access, index);
+			ResourceLocation id = ResourcePackPanoramas.findFace(access, index);
 
 			if (id == null) {
 				throw new IOException("The resource pack " + this.packId + " has no panorama face " + index);

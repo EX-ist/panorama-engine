@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.stream.Stream;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import panorama.engine.PanoramaEngine;
 
@@ -106,7 +106,7 @@ public final class CustomPanoramas {
 		String label = dot > 0 ? fileName.substring(0, dot) : fileName;
 		String safe = PanoramaLibrary.safeToken(label);
 		String hash = Integer.toHexString(fileName.hashCode());
-		Identifier texture = PanoramaEngine.id("textures/imported/image_" + safe + "_" + hash);
+		ResourceLocation texture = PanoramaEngine.id("textures/imported/image_" + safe + "_" + hash);
 		return PanoramaPreset.image("image:" + fileName, texture, label, file);
 	}
 
@@ -115,7 +115,7 @@ public final class CustomPanoramas {
 		String label = dot > 0 ? fileName.substring(0, dot) : fileName;
 		String safe = PanoramaLibrary.safeToken(label);
 		String hash = Integer.toHexString(fileName.hashCode());
-		Identifier texture = PanoramaEngine.id("textures/imported/video_" + safe + "_" + hash);
+		ResourceLocation texture = PanoramaEngine.id("textures/imported/video_" + safe + "_" + hash);
 		return PanoramaPreset.video("video:" + fileName, texture, label, video);
 	}
 
@@ -124,7 +124,7 @@ public final class CustomPanoramas {
 		String safe = label.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
 		safe = safe.isEmpty() ? "zip" : safe;
 		String hash = Integer.toHexString(fileName.hashCode());
-		Identifier texture = PanoramaEngine.id("textures/custom/" + safe + "_" + hash);
+		ResourceLocation texture = PanoramaEngine.id("textures/custom/" + safe + "_" + hash);
 		return PanoramaPreset.custom("zip:" + fileName, texture, label, archive);
 	}
 

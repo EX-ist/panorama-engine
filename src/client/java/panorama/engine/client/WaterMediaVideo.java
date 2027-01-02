@@ -5,19 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.mojang.blaze3d.opengl.GlTexture;
-import com.mojang.blaze3d.opengl.GlTextureView;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import com.mojang.blaze3d.textures.TextureFormat;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
 
 import org.watermedia.WaterMedia;
 import org.watermedia.api.codecs.CodecsAPI;
@@ -33,12 +25,14 @@ import panorama.engine.PanoramaEngine;
  * enter only after WaterMediaSupport confirms that both WATERMeDIA and Binaries are installed.
  *
  * WATERMeDIA renders decoded frames to its own OpenGL texture (player.texture()). This class
- * wraps that live GL texture name as a GpuTextureView without copying its pixels and draws it
- * through the GUI blit path. The actual GL upload happens on Minecraft's render thread through
- * the executor that GLEngine expects.
+ * exposes that live GL texture name as an {@link AbstractTexture} without copying its pixels
+ * and draws it through the GUI blit path. 1.21.1 addresses textures by integer GL name
+ * ({@code RenderSystem.setShaderTexture} asks the texture manager for {@code getId()}), so
+ * overriding {@code getId()} is enough to sample WATERMeDIA's texture. The actual GL work
+ * happens on Minecraft's render thread through the executor that GLEngine expects.
  */
 public final class WaterMediaVideo {
-	private static final Identifier LIVE_TEXTURE = PanoramaEngine.id("textures/video/panorama_live");
+	private static final ResourceLocation LIVE_TEXTURE = PanoramaEngine.id("textures/video/panorama_live");
 
 	private final Path source;
 	private final Minecraft minecraft;
@@ -248,7 +242,8 @@ public final class WaterMediaVideo {
 		int drawHeight = Math.max(1, Math.round(texHeight * scale));
 		int x = (screenWidth - drawWidth) / 2;
 		int y = (screenHeight - drawHeight) / 2;
-		graphics.blit(LIVE_TEXTURE, x, y, x + drawWidth, y + drawHeight, 0.0F, 1.0F, 0.0F, 1.0F);
+		// id, x, y, width, height, u, v, uWidth, vHeight, textureWidth, textureHeight.
+		graphics.blit(LIVE_TEXTURE, x, y, drawWidth, drawHeight, 0.0F, 0.0F, texWidth, texHeight, texWidth, texHeight);
 		return true;
 	}
 
@@ -280,24 +275,34 @@ public final class WaterMediaVideo {
 	}
 
 	/**
-	 * Wraps a live GL texture name as an AbstractTexture so GuiGraphics.blit(Identifier, ...)
-	 * can sample it. The texture is owned by WATERMeDIA; close() is a no-op here.
+	 * Exposes a live GL texture name as an AbstractTexture so GuiGraphics.blit(ResourceLocation, ...)
+	 * can sample it. The GL texture is owned by WATERMeDIA: bind() only remembers the name, and
+	 * close() never releases it. getId() reports the external name directly to the shader
+	 * texture binding of 1.21.1.
 	 */
 	private static final class LiveTexture extends AbstractTexture {
-		private final Minecraft minecraft;
 		private long handle = -1L;
 		private int width;
 		private int height;
 
-		private LiveTexture(Minecraft minecraft) {
-			this.minecraft = minecraft;
-			this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-		}
-
 		static LiveTexture create(Minecraft minecraft) {
-			LiveTexture texture = new LiveTexture(minecraft);
+			LiveTexture texture = new LiveTexture();
 			minecraft.getTextureManager().register(LIVE_TEXTURE, texture);
 			return texture;
+		}
+
+		/** TextureManager only addresses textures by resource id on this version. */
+		@Override
+		public void load(ResourceManager resourceManager) {
+		}
+
+		@Override
+		public int getId() {
+			return (int) this.handle;
+		}
+
+		@Override
+		public void close() {
 		}
 
 		boolean bind(long glHandle, int texWidth, int texHeight) {
@@ -310,39 +315,15 @@ public final class WaterMediaVideo {
 			this.handle = glHandle;
 			this.width = texWidth;
 			this.height = texHeight;
-			this.texture = new ExternalTexture((int) glHandle, texWidth, texHeight);
-			this.textureView = new ExternalView((ExternalTexture) this.texture);
 			return true;
 		}
 
 		boolean hasView() {
-			return this.textureView != null;
+			return this.handle > 0L;
 		}
 
 		void detach() {
-			this.textureView = null;
-			this.texture = null;
 			this.handle = -1L;
-		}
-	}
-
-	private static final class ExternalView extends GlTextureView {
-		private ExternalView(ExternalTexture texture) {
-			super(texture, 0, 1);
-		}
-
-		@Override
-		public void close() {
-		}
-	}
-
-	private static final class ExternalTexture extends GlTexture {
-		private ExternalTexture(int glId, int width, int height) {
-			super(glId, "panorama-engine-watermedia", TextureFormat.RGBA8, width, height, 1, 1, 0);
-		}
-
-		@Override
-		public void close() {
 		}
 	}
 }

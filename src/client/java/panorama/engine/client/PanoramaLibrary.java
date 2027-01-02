@@ -13,7 +13,7 @@ import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.SharedConstants;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import panorama.engine.PanoramaEngine;
 
@@ -38,9 +38,9 @@ public final class PanoramaLibrary {
 	private PanoramaLibrary() {
 	}
 
-	/** The Minecraft version the mod is running on, e.g. {@code 26.3}. */
+	/** The Minecraft version the mod is running on, e.g. {@code 1.21.1}. */
 	public static String currentVersion() {
-		return SharedConstants.getCurrentVersion().name();
+		return SharedConstants.getCurrentVersion().getName();
 	}
 
 	/** Every discovered preset: the current release first, then Vanilla, then Special. */
@@ -209,7 +209,7 @@ public final class PanoramaLibrary {
 		return (category == PanoramaCategory.VANILLA ? "vanilla/" : "special/") + name;
 	}
 
-	private static Identifier textureId(PanoramaCategory category, String name) {
+	private static ResourceLocation textureId(PanoramaCategory category, String name) {
 		String namespace = category.name().toLowerCase(Locale.ROOT);
 		String hash = Integer.toHexString((category.name() + "/" + name).hashCode());
 		return PanoramaEngine.id("textures/preset/" + namespace + "/" + safeToken(name) + "_" + hash);

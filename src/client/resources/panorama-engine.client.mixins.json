@@ -3,9 +3,10 @@
 	"package": "panorama.engine.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"CubeMapTextureMixin",
+		"ContainerEventHandlerMixin",
 		"PanoramaRendererAccess",
 		"ScreenAccess",
+		"ScreenPanoramaAccess",
 		"ScreenPanoramaMixin",
 		"TitleScreenMixin"
 	],

@@ -3,16 +3,18 @@ package panorama.engine.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 
 /**
  * Connects horizontal background drags on every screen to {@link PanoramaInertia}. Input is
  * taken only from an unhandled left click on the current screen, so widgets and list
- * dragging keep priority. The extra yaw is written into the panorama render state after the
- * screen has produced its normal background. No state, no input and no yaw is added.
+ * dragging keep priority. The extra yaw is written into the shared panorama spin state after
+ * the screen has produced its normal background. No state, no input and no yaw is added.
+ *
+ * <p>Mouse gestures arrive from {@code ContainerEventHandlerMixin}: on 1.21.1 the event
+ * methods are default methods of {@code ContainerEventHandler} (the Fabric screen events do
+ * not report dragging).</p>
  */
 public final class PanoramaMouseControl {
 	/** GUI width that DEGREES_PER_PIXEL was chosen for; positions are scaled to it. */
@@ -32,9 +34,6 @@ public final class PanoramaMouseControl {
 	 */
 	public static void onScreenInit(Minecraft client, Screen screen, int width, int height) {
 		ScreenEvents.remove(screen).register(PanoramaMouseControl::onScreenRemove);
-		ScreenMouseEvents.afterMouseClick(screen).register(PanoramaMouseControl::afterClick);
-		ScreenMouseEvents.beforeMouseDrag(screen).register(PanoramaMouseControl::beforeDrag);
-		ScreenMouseEvents.beforeMouseRelease(screen).register(PanoramaMouseControl::beforeRelease);
 	}
 
 	/** Called at the start of each screen extraction. A new screen starts with a clean gesture. */
@@ -69,9 +68,10 @@ public final class PanoramaMouseControl {
 		return PanoramaEngineConfig.enabled() && PanoramaEngineConfig.mousePanorama();
 	}
 
-	private static boolean afterClick(Screen screen, MouseButtonEvent event, boolean consumed) {
-		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !isCurrentScreen(screen)) {
-			return consumed;
+	/** Called after a screen click was processed; {@code consumed} is its return value. */
+	public static void onMouseClicked(Screen screen, double x, double y, int button, boolean consumed) {
+		if (button != InputConstants.MOUSE_BUTTON_LEFT || !isCurrentScreen(screen)) {
+			return;
 		}
 
 		useScreen(screen);
@@ -80,19 +80,18 @@ public final class PanoramaMouseControl {
 			// The widget owns this press. Drop only a stale pointer gesture, not coasting.
 			INERTIA.cancelPointer();
 			lastPointerNanos = 0L;
-			return true;
+			return;
 		}
 
 		if (mouseControlEnabled()) {
-			INERTIA.press(normalizedX(screen, event.x()));
+			INERTIA.press(normalizedX(screen, x));
 			lastPointerNanos = System.nanoTime();
 		}
-
-		return consumed;
 	}
 
-	private static void beforeDrag(Screen screen, MouseButtonEvent event, double horizontal, double vertical) {
-		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !isCurrentScreen(screen) || !mouseControlEnabled()) {
+	/** Called after a screen drag was processed. */
+	public static void onMouseDragged(Screen screen, double x, double y, int button) {
+		if (button != InputConstants.MOUSE_BUTTON_LEFT || !isCurrentScreen(screen) || !mouseControlEnabled()) {
 			return;
 		}
 
@@ -100,11 +99,12 @@ public final class PanoramaMouseControl {
 		long now = System.nanoTime();
 		float seconds = lastPointerNanos == 0L ? 0.0F : (now - lastPointerNanos) / 1_000_000_000.0F;
 		lastPointerNanos = now;
-		INERTIA.drag(normalizedX(screen, event.x()), seconds);
+		INERTIA.drag(normalizedX(screen, x), seconds);
 	}
 
-	private static void beforeRelease(Screen screen, MouseButtonEvent event) {
-		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !isCurrentScreen(screen)) {
+	/** Called after a screen release was processed. */
+	public static void onMouseReleased(Screen screen, double x, double y, int button) {
+		if (button != InputConstants.MOUSE_BUTTON_LEFT || !isCurrentScreen(screen)) {
 			return;
 		}
 
@@ -133,7 +133,7 @@ public final class PanoramaMouseControl {
 
 		Minecraft minecraft = Minecraft.getInstance();
 
-		if (!minecraft.isWindowActive()) {
+		if (minecraft == null || !minecraft.isWindowActive()) {
 			// The release may have been delivered to another window; do not hold a phantom drag.
 			INERTIA.reset();
 			lastFrameNanos = 0L;
@@ -148,7 +148,7 @@ public final class PanoramaMouseControl {
 
 		lastFrameNanos = now;
 		// The inertia offset is absolute. PanoramaSpinAccess turns it into a per-frame delta
-		// because the 1.21.11 spin is persistent; an offset of zero is still applied so a
+		// because the renderer spin is persistent; an offset of zero is still applied so a
 		// reset returns the spin to its vanilla baseline.
 		PanoramaSpinAccess.applyOffset(minecraft, INERTIA.offsetDegrees());
 	}
@@ -156,5 +156,4 @@ public final class PanoramaMouseControl {
 	private static float normalizedX(Screen screen, double x) {
 		return (float) x * REFERENCE_WIDTH / Math.max(1, screen.width);
 	}
-
 }

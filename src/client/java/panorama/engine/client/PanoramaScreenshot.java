@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 import panorama.engine.PanoramaEngine;
 
@@ -45,7 +46,7 @@ public final class PanoramaScreenshot {
 		}
 		captureKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.panorama-engine.capture", InputConstants.Type.KEYSYM,
-				InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC));
+				InputConstants.UNKNOWN.getValue(), KeyMapping.CATEGORY_MISC));
 	}
 
 	/** Starts a capture from a key press, or checks a previously started capture's output. */
@@ -91,11 +92,24 @@ public final class PanoramaScreenshot {
 		Path work = null;
 		try {
 			work = Files.createTempDirectory("panorama-engine-capture-");
-			// Public 26.3 renderer: switches to a square 90-degree panoramic camera, renders
-			// this world in all six vanilla directions (no hand/HUD), GPU-copies each view
-			// into a screenshot file and restores the camera, window and framebuffer.
+			// Vanilla's in-world panoramic renderer (1.21.1): switches to a square 90-degree
+			// panoramic camera, renders this world in all six vanilla directions (no hand/HUD),
+			// GPU-copies each view into a screenshot file and restores the camera, window and
+			// framebuffer. On this version it also reports the outcome as a chat component:
+			// a failure is reported before it would be mistaken for a silently pending capture.
 			// It leaves the screenshots to finish asynchronously, so capture lives across ticks.
-			minecraft.grabPanoramixScreenshot(work.toFile());
+			Component result = minecraft.grabPanoramixScreenshot(work.toFile(), minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight());
+
+			if (result != null && result.getContents() instanceof TranslatableContents contents && "screenshot.failure".equals(contents.getKey())) {
+				deleteTree(work);
+				failed(new IOException(result.getString()));
+				return;
+			}
+
+			if (result != null) {
+				PanoramaEngine.LOGGER.info("In-game panorama capture result: {}", result.getString());
+			}
+
 			pending = new Capture(work, System.nanoTime() + TIMEOUT_NANOS);
 			PanoramaEngine.LOGGER.info("Started in-world panorama capture from {} in {}", minecraft.player.position(), work);
 		} catch (IOException | RuntimeException | LinkageError exception) {

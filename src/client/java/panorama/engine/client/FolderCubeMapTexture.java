@@ -8,7 +8,7 @@ import java.util.List;
 
 import com.mojang.blaze3d.platform.NativeImage;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
@@ -20,7 +20,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 public final class FolderCubeMapTexture extends FaceCubeMapTexture {
 	private final Path directory;
 
-	public FolderCubeMapTexture(Identifier id, Path directory) {
+	public FolderCubeMapTexture(ResourceLocation id, Path directory) {
 		super(id);
 		this.directory = directory;
 	}

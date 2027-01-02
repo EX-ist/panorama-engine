@@ -12,7 +12,7 @@ import java.util.zip.ZipFile;
 
 import com.mojang.blaze3d.platform.NativeImage;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
@@ -23,7 +23,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 public final class ZipCubeMapTexture extends FaceCubeMapTexture {
 	private final Path archive;
 
-	public ZipCubeMapTexture(Identifier id, Path archive) {
+	public ZipCubeMapTexture(ResourceLocation id, Path archive) {
 		super(id);
 		this.archive = archive;
 	}

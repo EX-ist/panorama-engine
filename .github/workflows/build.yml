@@ -46,6 +46,6 @@ jobs:
         if: ${{ success() }}
         uses: actions/upload-artifact@v7
         with:
-          name: panorama-engine-1.1.6+1.21.11
-          path: build/libs/panorama-engine-1.1.6+1.21.11.jar
+          name: panorama-engine-1.1.6+1.21.1
+          path: build/libs/panorama-engine-1.1.6+1.21.1.jar
           if-no-files-found: error

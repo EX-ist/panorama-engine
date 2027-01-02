@@ -49,15 +49,8 @@ dependencies {
 
 	// YACL powers the panorama selection screen. Mod Menu is optional: it only
 	// provides the mod-list config button, so it is compile-only.
-	modImplementation "dev.isxander:yet-another-config-lib:3.8.1+1.21.11-fabric"
-	modCompileOnly "com.terraformersmc:modmenu:17.0.1"
-
-	// Mixin is provided by the loader at runtime, but the remap plugin does not
-	// put its classes on the compile classpath automatically. Fabric Loader 0.20.1
-	// implements the newer IAdviceProvider service, so the older Mixin 0.16.5 that
-	// Loom picks for 1.21.11 must be upgraded to 0.17.5 at runtime as well.
-	compileOnly "net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7"
-	runtimeOnly "net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7"
+	modImplementation "dev.isxander:yet-another-config-lib:${yacl_version}"
+	modCompileOnly "com.terraformersmc:modmenu:${modmenu_version}"
 
 	// Optional WATERMeDIA video playback. Both jars stay external: players install
 	// WATERMeDIA and WATERMeDIA: Binaries themselves (no watermedia classes in our jar).

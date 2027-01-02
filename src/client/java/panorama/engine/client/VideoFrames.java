@@ -101,7 +101,8 @@ public final class VideoFrames {
 					int r = planes[0][index] & 0xFF;
 					int g = planes[0][index + 1] & 0xFF;
 					int b = planes[0][index + 2] & 0xFF;
-					target.setPixel(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
+					// NativeImage stores raw pixels as ABGR (little-endian RGBA).
+					target.setPixelRGBA(x, y, 0xFF000000 | (b << 16) | (g << 8) | r);
 				}
 			}
 

@@ -11,7 +11,7 @@ import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
 import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import panorama.engine.PanoramaEngine;
 
@@ -62,7 +62,7 @@ public final class PanoramaEngineConfig {
 	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("panorama-engine.json");
 	private static final Path LEGACY_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("panorama-switcher.json");
 	private static final ConfigClassHandler<PanoramaConfigData> HANDLER = ConfigClassHandler.createBuilder(PanoramaConfigData.class)
-			.id(Identifier.fromNamespaceAndPath(PanoramaEngine.MOD_ID, "config"))
+			.id(ResourceLocation.fromNamespaceAndPath(PanoramaEngine.MOD_ID, "config"))
 			.serializer(handler -> GsonConfigSerializerBuilder.create(handler)
 					.setPath(CONFIG_PATH)
 					.build())

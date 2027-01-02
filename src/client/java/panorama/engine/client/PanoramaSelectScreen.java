@@ -98,10 +98,11 @@ public class PanoramaSelectScreen extends YACLScreen {
 	@Override
 	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		if (PanoramaManager.renderFullscreenBackground(graphics)) {
-			// The image/video was already drawn and a new stratum was opened for it, so the
-			// vanilla blur marker recorded here leaves the background blurred while the YACL
-			// tab background and widgets are drawn afterwards (sharp), like any vanilla screen.
-			this.renderBlurredBackground(graphics);
+			// The image/video was already drawn over the whole screen. On 1.21.1 the vanilla
+			// blurred-background step applies the blur post-process to what has been rendered
+			// so far and rebinds the main target, so the picture stays behind the blurred
+			// range while the YACL tab background and widgets are drawn afterwards (sharp).
+			this.renderBlurredBackground(partialTick);
 			if (tabManager.getCurrentTab() instanceof dev.isxander.yacl3.gui.tab.TabExt tab) {
 				tab.renderBackground(graphics);
 			}
@@ -372,7 +373,7 @@ public class PanoramaSelectScreen extends YACLScreen {
 	static void refreshOpenScreen() {
 		Minecraft minecraft = Minecraft.getInstance();
 
-		if (minecraft == null || minecraft.gui == null
+		if (minecraft == null || minecraft.screen == null
 				|| !(minecraft.screen instanceof PanoramaSelectScreen picker)) {
 			return;
 		}
