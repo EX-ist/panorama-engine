@@ -147,13 +147,10 @@ public final class PanoramaMouseControl {
 		}
 
 		lastFrameNanos = now;
-		float offset = INERTIA.offsetDegrees();
-
-		if (offset == 0.0F) {
-			return;
-		}
-
-		PanoramaSpinAccess.addSpinOffset(minecraft, offset);
+		// The inertia offset is absolute. PanoramaSpinAccess turns it into a per-frame delta
+		// because the 1.21.11 spin is persistent; an offset of zero is still applied so a
+		// reset returns the spin to its vanilla baseline.
+		PanoramaSpinAccess.applyOffset(minecraft, INERTIA.offsetDegrees());
 	}
 
 	private static float normalizedX(Screen screen, double x) {

@@ -2,6 +2,7 @@ package panorama.engine.client.mixin;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,25 +17,35 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import panorama.engine.client.PanoramaSelectScreen;
 import panorama.engine.client.PanoramaTitleButton;
 
-/** Adds the small panorama button to the title screen. */
+/**
+ * Adds the small panorama button right of the vanilla Accessibility button on 1.21.11
+ * (matching the historical layout of this branch), falling back to the left of Options when
+ * the Accessibility button cannot be found.
+ */
 @Mixin(TitleScreen.class)
 public class TitleScreenMixin {
 	@Inject(method = "init", at = @At("TAIL"))
 	private void panoramaEngine$addPanoramaButton(CallbackInfo info) {
 		Screen screen = (Screen) (Object) this;
 		Component optionsLabel = Component.translatable("menu.options");
+		Component accessibilityLabel = Component.translatable("options.accessibility");
 		AbstractWidget options = null;
+		AbstractWidget accessibility = null;
 
 		for (GuiEventListener child : screen.children()) {
-			if (child instanceof AbstractWidget widget
-					&& widget.getWidth() == 98
-					&& widget.getMessage().getString().equals(optionsLabel.getString())) {
+			if (!(child instanceof AbstractWidget widget)) {
+				continue;
+			}
+
+			if (widget.getWidth() == 98 && widget.getMessage().getString().equals(optionsLabel.getString())) {
 				options = widget;
-				break;
+			} else if (widget instanceof SpriteIconButton
+					&& widget.getMessage().getString().equals(accessibilityLabel.getString())) {
+				accessibility = widget;
 			}
 		}
 
-		if (options == null) {
+		if (options == null && accessibility == null) {
 			return;
 		}
 
@@ -44,7 +55,12 @@ public class TitleScreenMixin {
 		PanoramaTitleButton button = new PanoramaTitleButton(0, 0, 20, 20, tooltip,
 				pressed -> Minecraft.getInstance().setScreen(PanoramaSelectScreen.create(screen)));
 		button.setTooltip(Tooltip.create(tooltip));
-		button.setPosition(options.getX() - 24, options.getY());
+
+		if (accessibility != null) {
+			button.setPosition(accessibility.getX() + accessibility.getWidth() + 4, accessibility.getY());
+		} else {
+			button.setPosition(options.getX() - 24, options.getY());
+		}
 
 		((ScreenAccess) screen).panoramaEngine$addRenderableWidget(button);
 	}
